@@ -1,20 +1,20 @@
 {
   "version": 1,
-  "updatedAt": "2026-07-01T03:48:49.179Z",
+  "updatedAt": "2026-08-21T16:21:56.853Z",
   "settings": {
-    "model": "nai-diffusion-4-5-full",
-    "prompt": "||時分嚴選畫師串||,solo,1girl,\nsitting, against backlight at dusk, looking_at_viewer , cowboy shot , \n||質量詞||",
-    "promptTemplate": "||時分嚴選畫師串||,solo,1girl,\nsitting, against backlight at dusk, looking_at_viewer , cowboy shot , \n||質量詞||",
+    "model": "nai-diffusion-5-full",
+    "prompt": "||時分嚴選v5畫師串||,\nsolo,1girl,\nindoors,\n{{close-up}},cowboy_shot,\n||質量詞||",
+    "promptTemplate": "||時分嚴選v5畫師串||,\nsolo,1girl,\nindoors,\n{{close-up}},cowboy_shot,\n||質量詞||",
     "fixedPromptSnippets": [
       {
         "id": "nai_fixed_1780304490599_ehopvfux",
         "name": "質量詞",
-        "prompt": "year 2025,latest data,-2::artist collaboration,audience,A highly finished photo-style artwork that has lively color,graphic texture,realistic skin surface,and lifelike flesh with little obliques::. 1.5::photorealistic::,1.5::year 2025 ::,amazing quality,very aesthetic,absurdres,masterpiece,amazing,best quality,uncensored,no text"
+        "prompt": "latest data,-2::artist collaboration,audience,A highly finished photo-style artwork that has lively color,graphic texture,realistic skin surface,and lifelike flesh with little obliques::. 1.5::photorealistic::,amazing quality,very aesthetic,absurdres,masterpiece,amazing,best quality,no text"
       },
       {
         "id": "nai_fixed_c52513461a0a4b21",
-        "name": "時分嚴選畫師串",
-        "prompt": "0.6::artist:katsuobushi (eba games)::,1.5::artist:specialhanako::,0.8::artist:lobelia (saclia)::,1.6::artist:kazutake_hazano::"
+        "name": "時分嚴選v5畫師串",
+        "prompt": "0.6::artist:gomzi::,1.1::artist:z3zz::,1.1::artist:nikorashi-ka::"
       }
     ],
     "randomPromptSnippets": [
@@ -133,7 +133,6 @@
           "blue archive",
           "artist:onineko",
           "artist:jima",
-          "artist:nekojira",
           "artist:toosaka_asagi",
           "artist:machi(7769)",
           "artist:void_0 ",
@@ -183,15 +182,6 @@
           "artist:roha",
           "artist:sho (sho lwlw)",
           "artist:yano mitsuki (nanairo)",
-          "artist:partially colored",
-          "artist:colored background",
-          "artist:simple background",
-          "artist:highly finished",
-          "artist:smooth lines",
-          "artist:handwritten",
-          "artist:messy draft",
-          "artist:draft",
-          "artist:messy lines",
           "artist:min_(120716)",
           "artist:artist:rella",
           "artist:sho_(sho_lwlw)",
@@ -246,7 +236,6 @@
           "artist:himura kiseki",
           "artist:hajika",
           "artist:riko (rik0ring)",
-          "artist:specialhanako",
           "artist:shusi (6muuu3)",
           "artist:zou eita",
           "artist:tinia etru",
@@ -322,7 +311,6 @@
           "artist:xilmo",
           "artist:fkey",
           "artist:meinoss",
-          "artist:dikko",
           "artist:some1else45",
           "artist:akipeko",
           "artist:chuck_(harfmoondark)",
@@ -427,10 +415,8 @@
           "artist:13 (spice!!)",
           "artist:95---",
           "artist:agoto",
-          "artist:akadako",
           "artist:void 0_",
           "artist:tira 27_",
-          "artist:taowu (20809)",
           "artist:yumenouchi chiharu",
           "artist:ebimmomo",
           "artist:nadegata",
@@ -438,7 +424,6 @@
           "artist:navigavi",
           "artist:himuro_yukichiko",
           "artist:kuroi_susumu",
-          "artist:soono_(rlagpfl)",
           "artist:gia",
           "artist:chappii (paon gunsou)",
           "artist:drive shot",
@@ -447,7 +432,6 @@
           "artist:kyo-hei_(kyouhei)",
           "artist:chon (chon33v)",
           "artist:anno aano",
-          "artist:zd (pixiv6210083)",
           "artist:aiue_oka",
           "artist:shiokonbu",
           "artist:takeda",
@@ -469,16 +453,16 @@
           "artist:kuroduki",
           "artist:poriuretan"
         ],
-        "randomText": "artist:nai_ga\nartist:aroon\nartist:yunsang\nartist:piratescat01\nartist:sorotu\nartist:hello-ghiblisan\nartist:xiaoxiaoyifan\nartist:painterliuhao\nartist:yatani_row\nartist:eco_376124\nartist:anniu_(user_vemd7787)\nartist:minamino_3730\nartist:kuchisode\nartist:ankry\nartist:greem_bang \nartist:gyoukan_(jfxc) \nartist:novelance\nartist:drive_shot\nartist:satoumogumogu\nartist:rihitonn\nartist:yuyuworks\nartist:na_tarapisu153\nartist:mojo_(mojoawa)\nartist:wd_(1106592840)\nartist:qtian\nartist:fulkaw\nartist:chiaspicy\nartist:syagamu\nartist:yunkaiming\nartist:cc_lin\nartist:kim eb\nartist:mika pikazo\nartist:modare\nartist:halcon\nartist:parsley-f\nartist:amaki_daisuke\nartist:723_nanahumi\nartist:hiten (hitenkei)\nartist:achan (blue semi)\nartist:sketch\nartist:na tarapisu153\nartist:dishwasher1910\nartist:fantongjun\nartist:freng\nartist:doremi(doremi4704)\nartist:binggong_asylum\nartist:sos_adult\nartist:healthyman\nartist:kakure_eria\nartist:kezime\nartist:ningen_mame\nartist:soukou_makura\nartist:momisan\nartist:xipa\nartist:ie (raarami)\nartist:doppel (bonnypir)\nartist:horikoshi_kouhei\nartist:murata yuusuke\nartist:horikou\nartist:gogalking\nartist:fungi542\nartist:wo habum\nartist:fishine\nartist:mx2j\nartist:ohisashiburi\nartist:baffu\nartist:ratatatat74\nartist:kedama milk\nartist:ask_(askzy)\nartist:asou (asabu202)\nartist:wanke\nartist:wlop\nartist:ldz-626\nartist:cervina\nartist:yoneyama_mai\nartist:tianliang_duohe_fangdongye\nartist:nat4ne\nartist: kaoming\nartist:siu_(siu0207)\nartist:kase_daiki \nartist:coria\nartist:7010\nartist:sy4\nartist:reoen\nartist:hana_kazari \nartist:kat_(bu-kunn)\nartist:AkiZero1510\nartist:tokkyu\nartist:quasarcake\nartist:sencha_(senchat)\nartist:Akakura\nartist:xaea_xp\nartist:sw_haze\nartist:kimishima_ao\nartist:gomzi\nartist:Helen_Zzhao\nartist:omochishiki\nartist:gotoh_(nekocat)\nanime\nartist:setmen\nartist:E_0x0194_type2_uniquestring\nartist:Hwansang\nartist:Doremi\nartist:Doremsang\nartist:YutokaMizu\nartist:Seicoh\nartist:7peach\nblue archive\nartist:onineko\nartist:jima\nartist:nekojira\nartist:toosaka_asagi\nartist:machi(7769)\nartist:void_0 \nartist:noyu_(noyu23386566)\nartist:yoneyama mai\nartist:diyokama\nartist:lifeline_(a384079959)\nartist:foreshortening\nartist:mochizuki_kei\nartist:aamond\nartist:criis-chan\nartist:channel_(caststation)\nartist:tsurumi_kazane\nartist:ciloranko\nartist:yuyumu\nartist:ichika\nartist:fuzichoco\nartist:bartolomeobari\nartist:un\nartist:mignon\nartist:pottsness\nartist:toosaka asagi\nartist:noyu (noyu23386566)\nartist:lifeline (a384079959)\nartist:morikura en\nartist:ogipote\nartist:kachayori\nartist:yogisya\nartist:z3zz4\nartist:dino (dinoartforame)\nartist:ichika (ichika87)\nartist:rhasta\nartist:momoko (momopoco)\nartist:weri\nartist:ibara riato\nartist:chen bin\nartist:shiratama (shiratamaco)\nartist:rosumerii\nartist:yeni1871\nartist:ningen mame\nartist:maccha (mochancc)\nartist:torino aqua\nartist:lobelia (saclia)\nartist:machi (7769)\nartist:al guang\nartist:tidsean\nartist:roha\nartist:sho (sho lwlw)\nartist:yano mitsuki (nanairo)\nartist:partially colored\nartist:colored background\nartist:simple background\nartist:highly finished\nartist:smooth lines\nartist:handwritten\nartist:messy draft\nartist:draft\nartist:messy lines\nartist:min_(120716)\nartist:artist:rella\nartist:sho_(sho_lwlw)\nartist:tianliang duohe fangdongye\nartist:alexmaster\nartist:anima miko\nartist:0jae\nartist:captain yue\nartist:amaichi esora\nartist:ara1e\nartist:b1ack illust\nartist:balut (7676i)\nartist:rei_(sanbonzakura)\nartist:hito_komoru\nartist:rella\nartist:redrop\nartist:neco\nartist:sheya\nartist:love_cacao\nartist:rolua\nartist:konya_karasue\nartist:misaka 12003-gou\nartist:bubble99\nartist:nen_0405\nartist:maiqo\nartist:ibara dance\nartist:baocaizi\nartist:dev (dev0614)\nartist:yumenouchi_chiharu\nartist:inaeda kei\nartist:hyatsu\nartist:sushispin\nartist:aka kan\nartist:rei (sanbonzakura)\nartist:nigiri\nartist:aida (chinhung0612)\nartist:aspara\nartist:cohi27151463\nartist:da mao banlangen\nartist:deyui\nartist:location\nartist:anmi\nartist:ikeuchi_tanuma\nartist:creayus\nartist:omone_hokoma_agm\nartist:nardack\nartist:musashi (detks)\nartist:mogumo\nartist:o (jshn3457)\nartist:incredibly absurdres\nartist:nocopyrightgirl\nartist:himura kiseki\nartist:hajika\nartist:riko (rik0ring)\nartist:specialhanako\nartist:shusi (6muuu3)\nartist:zou eita\nartist:tinia etru\nartist:hito komoru\nartist:nikorashi-ka\nartist:mamimu (ko cha 22)\nartist:mamuru\nartist:mamyouda\nartist:bbolalus\nartist:jean-honore_fragonard\nartist:john_william_waterhouse\nartist:bouguereau\nartist:lawrence_alma-tadema\nartist:james_whistler\nartist:edgar_degas\nartist:john_singer_sargent\nartist:claude_monet\nartist:mika_pikazo\nartist:kuroboshi\nartist:kurone_illust\nartist:miu_mirai\nartist:shirabi\nartist:wolp\nartist:roal\nartist:dsmile\nartist:iren_lovel\nartist:fh_moya\nartist:oniharigusa\nartist:umehara_sei\nartist:6 (yuchae)0\nartist:asazuki norito\nartist:kuroduki_(pieat)\nartist:hisona_(suaritesumi)\nartist:yiduan_zhu\nartist:torino_aqua\nartist:sasa_(sasa_ekakiman)\nartist:inaeda_kei\nartist:syhan\nartist:tsuki_no_i-min\nartist:shennai_misha\nartist:o_(jshn3457)\nartist:quan (kurisu tina)\nartist:an2a\nartist:rurudo\nartist:sousouman\nartist:ask(askzy)\nartist:cartethyia (wuthering waves)\nartist:e-note\nartist:su reut\nartist:aku0\nartist:suujiniku\nartist:fuunyon\nartist:pekeko (pepekekeko)\nartist:daizu_(melon-lemon)\nartist:alchemaniac\nartist:potg (piotegu)\nartist:xinzoruo\nartist:zoirun\nartist:muriitame\nartist:kazutake_hazano\nartist:yuyu_(yuyuworks)\nartist:hiten_(hitenkei)\nartist:atdan\nartist:xoxzxox\nillustration\nartist:hagimorijia\nartist:ameng_(katena1990)\nartist:bianfu_yeyue\nartist:9am9i\nartist:wu_ganlan_cai\nartist:betabeet\nartist:yao liao wang\nartist:xilmo\nartist:fkey\nartist:meinoss\nartist:dikko\nartist:some1else45\nartist:akipeko\nartist:chuck_(harfmoondark)\nartist:miv4t\nartist:artist collaboration\nartist:solipsist\nartist:muk (monsieur)\nartist:gold can\nartist:rido (ridograph)\nartist:cuso4 suiwabutu\nartist:aleriia v\nartist:nslacka\nartist:noir (ibaraki)\nartist:high saturatio\nartist:highly detailed\nartist:shinkai_makoto\nartist:irua\nartist:mizuki_makoto\nartist:kaedeko_(kaedelic)\nartist:rororo\nartist:batabeet\nartist:okina ika\nartist:efuri (riarea00)\nartist:dino_(dinoartforame)\nartist:shal.e\nartist:chaosexceed\nartist:kokoshira_0510\nartist:araki495\nartist:nanin\nartist:necomi\nartist:lam (ramdayo)\nartist:official art\nartist:lam_(ramdayo_)\nartist:ao_marumaru0720\nartist:xiaoshou xiansheng\nartist:taitai\nartist:suzumi (ccroquette)\nartist:daizu (melon-lemon)\nultra_detailed\nartist:blue gk\nartist:nixeu\nartist:qiandaiyiyu\nartist:micav1\nartist:satou_kuuki\nartist:machi (machi0910)\nartist:nababa\nartist:indol\nartist:meyoco\nartist:naname44\nartist:shigure_ui\nartist:yuka nonoko\nartist:kousaki ruri\nartist:ask (askzy)\nartist:ke-ta\nartist:as109\nartist:sincos\nartist:mogumogumo_0\nultra-detailed\nartist:mochizuki_shiina\nartist:qys3\nartist:ashima_takumi\nartist:betanonbeet \nartist:zurek_(zurek0812)\nartist:croriin\nartist:ikezaki_misa\nartist:kaorihero\nartist:enkyo_yuuichirou\nartist:chibi_(shimon)\nartist:yajuu\nartist:cui_(jidanhaidaitang)\nartist:38 (sanjuuhachi)\nartist:lmg7811\nartist:abpart\nartist:aluce\nartist:ao (ao0 0nemu)\nartist:wata (attaka towel)\nartist:mashiro shiki\nartist:rin yuu\nartist:xiongshouji\nartist:shirokitsune\nartist:makihitsuji\nartist:houkisei\nartist:neko_(yanshoujie)\nartist:z3zz\nartist:misumi_(macaroni)\nartist:sora_72-iro\nartist:au_(d_elete)\nartist:john_kafka\nartist:tekito_midori\nartist:nuu (nu-nyu)\nartist:hanekoto\nartist:ini (inunabe00)\nartist:jonylaser\nartist:kahlua (artist)\nartist:katsuobushi (eba games)\nartist:xiaoluo xl\nartist:tsune (tune)\nartist:x\nartist:wang-xi\nartist:inaeda\nartist:wake\nartist:13 (spice!!)\nartist:95---\nartist:agoto\nartist:akadako\nartist:void 0_\nartist:tira 27_\nartist:taowu (20809)\nartist:yumenouchi chiharu\nartist:ebimmomo\nartist:nadegata\nartist:kawacy\nartist:navigavi\nartist:himuro_yukichiko\nartist:kuroi_susumu\nartist:soono_(rlagpfl)\nartist:gia\nartist:chappii (paon gunsou)\nartist:drive shot\nartist:33 gaff\nartist:vanripper\nartist:kyo-hei_(kyouhei)\nartist:chon (chon33v)\nartist:anno aano\nartist:zd (pixiv6210083)\nartist:aiue_oka\nartist:shiokonbu\nartist:takeda\nartist:akieda\nartist:waterring\nartist:oyuwari\nartist:akizero150\nartist:shano hiyori\nartist:bison_cangshu\nartist:huanxiang_heitu\nartist:donguri_suzume\nartist:doroshe_(sdpw8474)\nartist:douya_(233)\nartist:da_mao_banlangen\nartist:maccha_(mochancc)\nartist:sakura_oriko\nartist:kelou\nartist:ekina_(1217)\nartist:kuroduki\nartist:poriuretan",
-        "min": 4,
-        "max": 10,
+        "randomText": "artist:nai_ga\nartist:aroon\nartist:yunsang\nartist:piratescat01\nartist:sorotu\nartist:hello-ghiblisan\nartist:xiaoxiaoyifan\nartist:painterliuhao\nartist:yatani_row\nartist:eco_376124\nartist:anniu_(user_vemd7787)\nartist:minamino_3730\nartist:kuchisode\nartist:ankry\nartist:greem_bang \nartist:gyoukan_(jfxc) \nartist:novelance\nartist:drive_shot\nartist:satoumogumogu\nartist:rihitonn\nartist:yuyuworks\nartist:na_tarapisu153\nartist:mojo_(mojoawa)\nartist:wd_(1106592840)\nartist:qtian\nartist:fulkaw\nartist:chiaspicy\nartist:syagamu\nartist:yunkaiming\nartist:cc_lin\nartist:kim eb\nartist:mika pikazo\nartist:modare\nartist:halcon\nartist:parsley-f\nartist:amaki_daisuke\nartist:723_nanahumi\nartist:hiten (hitenkei)\nartist:achan (blue semi)\nartist:sketch\nartist:na tarapisu153\nartist:dishwasher1910\nartist:fantongjun\nartist:freng\nartist:doremi(doremi4704)\nartist:binggong_asylum\nartist:sos_adult\nartist:healthyman\nartist:kakure_eria\nartist:kezime\nartist:ningen_mame\nartist:soukou_makura\nartist:momisan\nartist:xipa\nartist:ie (raarami)\nartist:doppel (bonnypir)\nartist:horikoshi_kouhei\nartist:murata yuusuke\nartist:horikou\nartist:gogalking\nartist:fungi542\nartist:wo habum\nartist:fishine\nartist:mx2j\nartist:ohisashiburi\nartist:baffu\nartist:ratatatat74\nartist:kedama milk\nartist:ask_(askzy)\nartist:asou (asabu202)\nartist:wanke\nartist:wlop\nartist:ldz-626\nartist:cervina\nartist:yoneyama_mai\nartist:tianliang_duohe_fangdongye\nartist:nat4ne\nartist: kaoming\nartist:siu_(siu0207)\nartist:kase_daiki \nartist:coria\nartist:7010\nartist:sy4\nartist:reoen\nartist:hana_kazari \nartist:kat_(bu-kunn)\nartist:AkiZero1510\nartist:tokkyu\nartist:quasarcake\nartist:sencha_(senchat)\nartist:Akakura\nartist:xaea_xp\nartist:sw_haze\nartist:kimishima_ao\nartist:gomzi\nartist:Helen_Zzhao\nartist:omochishiki\nartist:gotoh_(nekocat)\nanime\nartist:setmen\nartist:E_0x0194_type2_uniquestring\nartist:Hwansang\nartist:Doremi\nartist:Doremsang\nartist:YutokaMizu\nartist:Seicoh\nartist:7peach\nblue archive\nartist:onineko\nartist:jima\nartist:toosaka_asagi\nartist:machi(7769)\nartist:void_0 \nartist:noyu_(noyu23386566)\nartist:yoneyama mai\nartist:diyokama\nartist:lifeline_(a384079959)\nartist:foreshortening\nartist:mochizuki_kei\nartist:aamond\nartist:criis-chan\nartist:channel_(caststation)\nartist:tsurumi_kazane\nartist:ciloranko\nartist:yuyumu\nartist:ichika\nartist:fuzichoco\nartist:bartolomeobari\nartist:un\nartist:mignon\nartist:pottsness\nartist:toosaka asagi\nartist:noyu (noyu23386566)\nartist:lifeline (a384079959)\nartist:morikura en\nartist:ogipote\nartist:kachayori\nartist:yogisya\nartist:z3zz4\nartist:dino (dinoartforame)\nartist:ichika (ichika87)\nartist:rhasta\nartist:momoko (momopoco)\nartist:weri\nartist:ibara riato\nartist:chen bin\nartist:shiratama (shiratamaco)\nartist:rosumerii\nartist:yeni1871\nartist:ningen mame\nartist:maccha (mochancc)\nartist:torino aqua\nartist:lobelia (saclia)\nartist:machi (7769)\nartist:al guang\nartist:tidsean\nartist:roha\nartist:sho (sho lwlw)\nartist:yano mitsuki (nanairo)\nartist:min_(120716)\nartist:artist:rella\nartist:sho_(sho_lwlw)\nartist:tianliang duohe fangdongye\nartist:alexmaster\nartist:anima miko\nartist:0jae\nartist:captain yue\nartist:amaichi esora\nartist:ara1e\nartist:b1ack illust\nartist:balut (7676i)\nartist:rei_(sanbonzakura)\nartist:hito_komoru\nartist:rella\nartist:redrop\nartist:neco\nartist:sheya\nartist:love_cacao\nartist:rolua\nartist:konya_karasue\nartist:misaka 12003-gou\nartist:bubble99\nartist:nen_0405\nartist:maiqo\nartist:ibara dance\nartist:baocaizi\nartist:dev (dev0614)\nartist:yumenouchi_chiharu\nartist:inaeda kei\nartist:hyatsu\nartist:sushispin\nartist:aka kan\nartist:rei (sanbonzakura)\nartist:nigiri\nartist:aida (chinhung0612)\nartist:aspara\nartist:cohi27151463\nartist:da mao banlangen\nartist:deyui\nartist:location\nartist:anmi\nartist:ikeuchi_tanuma\nartist:creayus\nartist:omone_hokoma_agm\nartist:nardack\nartist:musashi (detks)\nartist:mogumo\nartist:o (jshn3457)\nartist:incredibly absurdres\nartist:nocopyrightgirl\nartist:himura kiseki\nartist:hajika\nartist:riko (rik0ring)\nartist:shusi (6muuu3)\nartist:zou eita\nartist:tinia etru\nartist:hito komoru\nartist:nikorashi-ka\nartist:mamimu (ko cha 22)\nartist:mamuru\nartist:mamyouda\nartist:bbolalus\nartist:jean-honore_fragonard\nartist:john_william_waterhouse\nartist:bouguereau\nartist:lawrence_alma-tadema\nartist:james_whistler\nartist:edgar_degas\nartist:john_singer_sargent\nartist:claude_monet\nartist:mika_pikazo\nartist:kuroboshi\nartist:kurone_illust\nartist:miu_mirai\nartist:shirabi\nartist:wolp\nartist:roal\nartist:dsmile\nartist:iren_lovel\nartist:fh_moya\nartist:oniharigusa\nartist:umehara_sei\nartist:6 (yuchae)0\nartist:asazuki norito\nartist:kuroduki_(pieat)\nartist:hisona_(suaritesumi)\nartist:yiduan_zhu\nartist:torino_aqua\nartist:sasa_(sasa_ekakiman)\nartist:inaeda_kei\nartist:syhan\nartist:tsuki_no_i-min\nartist:shennai_misha\nartist:o_(jshn3457)\nartist:quan (kurisu tina)\nartist:an2a\nartist:rurudo\nartist:sousouman\nartist:ask(askzy)\nartist:cartethyia (wuthering waves)\nartist:e-note\nartist:su reut\nartist:aku0\nartist:suujiniku\nartist:fuunyon\nartist:pekeko (pepekekeko)\nartist:daizu_(melon-lemon)\nartist:alchemaniac\nartist:potg (piotegu)\nartist:xinzoruo\nartist:zoirun\nartist:muriitame\nartist:kazutake_hazano\nartist:yuyu_(yuyuworks)\nartist:hiten_(hitenkei)\nartist:atdan\nartist:xoxzxox\nillustration\nartist:hagimorijia\nartist:ameng_(katena1990)\nartist:bianfu_yeyue\nartist:9am9i\nartist:wu_ganlan_cai\nartist:betabeet\nartist:yao liao wang\nartist:xilmo\nartist:fkey\nartist:meinoss\nartist:some1else45\nartist:akipeko\nartist:chuck_(harfmoondark)\nartist:miv4t\nartist:artist collaboration\nartist:solipsist\nartist:muk (monsieur)\nartist:gold can\nartist:rido (ridograph)\nartist:cuso4 suiwabutu\nartist:aleriia v\nartist:nslacka\nartist:noir (ibaraki)\nartist:high saturatio\nartist:highly detailed\nartist:shinkai_makoto\nartist:irua\nartist:mizuki_makoto\nartist:kaedeko_(kaedelic)\nartist:rororo\nartist:batabeet\nartist:okina ika\nartist:efuri (riarea00)\nartist:dino_(dinoartforame)\nartist:shal.e\nartist:chaosexceed\nartist:kokoshira_0510\nartist:araki495\nartist:nanin\nartist:necomi\nartist:lam (ramdayo)\nartist:official art\nartist:lam_(ramdayo_)\nartist:ao_marumaru0720\nartist:xiaoshou xiansheng\nartist:taitai\nartist:suzumi (ccroquette)\nartist:daizu (melon-lemon)\nultra_detailed\nartist:blue gk\nartist:nixeu\nartist:qiandaiyiyu\nartist:micav1\nartist:satou_kuuki\nartist:machi (machi0910)\nartist:nababa\nartist:indol\nartist:meyoco\nartist:naname44\nartist:shigure_ui\nartist:yuka nonoko\nartist:kousaki ruri\nartist:ask (askzy)\nartist:ke-ta\nartist:as109\nartist:sincos\nartist:mogumogumo_0\nultra-detailed\nartist:mochizuki_shiina\nartist:qys3\nartist:ashima_takumi\nartist:betanonbeet \nartist:zurek_(zurek0812)\nartist:croriin\nartist:ikezaki_misa\nartist:kaorihero\nartist:enkyo_yuuichirou\nartist:chibi_(shimon)\nartist:yajuu\nartist:cui_(jidanhaidaitang)\nartist:38 (sanjuuhachi)\nartist:lmg7811\nartist:abpart\nartist:aluce\nartist:ao (ao0 0nemu)\nartist:wata (attaka towel)\nartist:mashiro shiki\nartist:rin yuu\nartist:xiongshouji\nartist:shirokitsune\nartist:makihitsuji\nartist:houkisei\nartist:neko_(yanshoujie)\nartist:z3zz\nartist:misumi_(macaroni)\nartist:sora_72-iro\nartist:au_(d_elete)\nartist:john_kafka\nartist:tekito_midori\nartist:nuu (nu-nyu)\nartist:hanekoto\nartist:ini (inunabe00)\nartist:jonylaser\nartist:kahlua (artist)\nartist:katsuobushi (eba games)\nartist:xiaoluo xl\nartist:tsune (tune)\nartist:x\nartist:wang-xi\nartist:inaeda\nartist:wake\nartist:13 (spice!!)\nartist:95---\nartist:agoto\nartist:void 0_\nartist:tira 27_\nartist:yumenouchi chiharu\nartist:ebimmomo\nartist:nadegata\nartist:kawacy\nartist:navigavi\nartist:himuro_yukichiko\nartist:kuroi_susumu\nartist:gia\nartist:chappii (paon gunsou)\nartist:drive shot\nartist:33 gaff\nartist:vanripper\nartist:kyo-hei_(kyouhei)\nartist:chon (chon33v)\nartist:anno aano\nartist:aiue_oka\nartist:shiokonbu\nartist:takeda\nartist:akieda\nartist:waterring\nartist:oyuwari\nartist:akizero150\nartist:shano hiyori\nartist:bison_cangshu\nartist:huanxiang_heitu\nartist:donguri_suzume\nartist:doroshe_(sdpw8474)\nartist:douya_(233)\nartist:da_mao_banlangen\nartist:maccha_(mochancc)\nartist:sakura_oriko\nartist:kelou\nartist:ekina_(1217)\nartist:kuroduki\nartist:poriuretan",
+        "min": 2,
+        "max": 5,
         "squareEnabled": false,
         "squareMax": 0,
         "curlyEnabled": false,
         "curlyMax": 0,
         "weightEnabled": true,
         "weightMin": 0.1,
-        "weightMax": 4,
+        "weightMax": 2,
         "weightBias": 0.7
       }
     ],
@@ -493,21 +477,22 @@
     "seed": -1,
     "sampler": "k_euler_ancestral",
     "noiseSchedule": "karras",
-    "loopCount": 1,
+    "loopCount": 50,
+    "characterPositionMode": "auto",
     "sizePreset": "portrait",
     "qualityToggle": true,
     "baseImage": "",
-    "strength": 0.4,
+    "strength": 1,
     "noise": 1,
     "characters": [
       {
         "id": "nai_char_1782631148740_0mcga3ii",
-        "name": "小時分",
-        "prompt": "1girl,closedmouth,purplehair,straight_hair,, medium_hair, pink eyes,hair_between_eyes ,flat_chest,,black_sailor_collar,black_skirt,frills,black_thighhighs,",
+        "name": "森亜るるか",
+        "prompt": "moria_luluka ,closed_mouth, antenna_hair,black_capelet,black_dress,frilled_dress,frills,grey_hair,grey_pantyhose,long hair,purple_eyes,short_sleeves,,animal_hood,hooded_jacket,sailor_dress,",
         "negativePrompt": "",
         "enabled": true,
-        "x": 0.5,
-        "y": 0.5
+        "x": 0,
+        "y": 0
       }
     ],
     "vibeTransfer": {
