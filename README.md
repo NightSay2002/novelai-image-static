@@ -1,6 +1,6 @@
 # NovelAI Image Static
 
-Pure static NovelAI image generation page.
+Pure static NovelAI image generation page with a responsive generation control bar.
 
 Supports NovelAI Diffusion V5 Full / Curated and the existing V4.5, V4, and V3 models. V5 uses `params_version: 4` with the Karras noise schedule; Variety+ is disabled, while Vibe Transfer and Precise Reference are hidden until NovelAI adds support.
 

@@ -5398,17 +5398,26 @@ body.is-novelai-drop-active .nai-drop-overlay {
 }
 
 .nai-generate-actions {
-  grid-template-columns: minmax(72px, 1fr) minmax(84px, 112px) minmax(118px, 1.1fr) minmax(92px, 0.9fr);
+  grid-template-columns: minmax(110px, 0.9fr) repeat(2, minmax(104px, 1fr));
+  gap: 8px;
 }
 
 .nai-loop-count-label {
   min-width: 0;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 5px;
+  grid-template-columns: max-content minmax(52px, 1fr);
+  gap: 6px;
 }
 
 .nai-loop-count-label input {
+  min-width: 52px;
+  padding-inline: 4px;
+  text-align: center;
+}
+
+.nai-generate-actions > button {
   min-width: 0;
+  padding-inline: 10px;
+  line-height: 1.25;
 }
 
 .nai-main-output .novelai-image-actions button {
