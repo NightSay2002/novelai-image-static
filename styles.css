@@ -5356,3 +5356,175 @@ body.is-novelai-drop-active .nai-drop-overlay {
     max-width: 78px;
   }
 }
+
+.nai-card.is-model-unsupported,
+.nai-field-grid > label.is-model-unsupported {
+  border-color: rgba(145, 126, 156, 0.32);
+  background: #f8f5f9;
+}
+
+.is-model-unsupported .nai-card-title strong,
+.is-model-unsupported .nai-card-hint,
+.nai-field-grid > label.is-model-unsupported {
+  color: #897b91;
+}
+
+.is-model-unsupported :disabled {
+  cursor: not-allowed;
+}
+
+.nai-position-grid button {
+  aspect-ratio: 1;
+}
+
+.nai-character-position-global {
+  margin-bottom: 10px;
+}
+
+.nai-reference-item {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.nai-reference-item > *,
+.nai-reference-controls,
+.nai-image-drop-card {
+  min-width: 0;
+}
+
+.nai-image-drop-card {
+  max-width: 100%;
+}
+
+.nai-generate-actions {
+  grid-template-columns: minmax(72px, 1fr) minmax(84px, 112px) minmax(118px, 1.1fr) minmax(92px, 0.9fr);
+}
+
+.nai-loop-count-label {
+  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px;
+}
+
+.nai-loop-count-label input {
+  min-width: 0;
+}
+
+.nai-main-output .novelai-image-actions button {
+  box-shadow: 0 10px 20px rgba(73, 100, 180, 0.16);
+}
+
+.nai-history-panel {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.nai-library-tabs {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid rgba(211, 148, 232, 0.38);
+  border-radius: 8px;
+  background: #f6eafa;
+}
+
+.nai-library-tabs button {
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #765485;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.nai-library-tabs button.active {
+  background: #fff;
+  color: #7d2fa3;
+  box-shadow: 0 2px 8px rgba(121, 75, 173, 0.14);
+}
+
+.nai-history-header-actions {
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.nai-history-header-actions .nai-icon-button {
+  margin-left: 0;
+}
+
+.nai-history-clear-button {
+  width: auto;
+  min-height: 42px;
+  padding: 0 10px;
+  border: 1px solid rgba(194, 90, 141, 0.5);
+  border-radius: 12px;
+  background: #fff;
+  color: #a3295f;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.nai-history-clear-button:disabled,
+.nai-history-pagination .nai-icon-button:disabled {
+  cursor: default;
+  opacity: 0.4;
+  transform: none;
+}
+
+.nai-history-item {
+  grid-template-columns: 72px minmax(0, 1fr) 40px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 90px;
+}
+
+.nai-history-item-action {
+  min-width: 0;
+  min-height: 36px;
+  padding: 3px;
+  font-size: 12px;
+}
+
+.nai-history-pagination {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-top: 1px solid rgba(216, 148, 232, 0.26);
+  background: rgba(255, 250, 254, 0.96);
+}
+
+.nai-history-pagination .nai-icon-button {
+  width: 36px;
+  min-height: 36px;
+  margin: 0;
+  border-radius: 10px;
+  font-size: 20px;
+}
+
+.nai-history-pagination span {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #765485;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .nai-generate-actions,
+  .nai-reference-item {
+    grid-template-columns: 1fr;
+  }
+}

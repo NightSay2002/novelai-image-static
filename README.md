@@ -2,6 +2,8 @@
 
 Pure static NovelAI image generation page.
 
+Supports NovelAI Diffusion V5 Full / Curated and the existing V4.5, V4, and V3 models. V5 uses `params_version: 4` with the Karras noise schedule; Variety+ is disabled, while Vibe Transfer and Precise Reference are hidden until NovelAI adds support.
+
 Live site:
 
 ```text
@@ -36,10 +38,11 @@ http://localhost:8080/
 
 - Settings draft, prompt snippets, and local defaults are stored in `localStorage`.
 - Generated image history is stored in IndexedDB.
+- History uses paged thumbnails and Blob storage, with clear, favorite, and unfavorite actions.
+- Image2Image, Vibe Transfer, and Precise Reference drafts survive page reloads.
 - Bundled defaults are loaded from `defaults/novelai-defaults.json`.
 - `保存預設` saves the current defaults to this browser.
 - `啟用預設` applies this browser's saved defaults first, then falls back to bundled defaults.
 - `下載預設` exports a defaults JSON file.
 - `注入預設` imports a defaults JSON file, saves it to this browser, and applies it.
 - Image downloads can be saved with prompt metadata or as a pure image.
-

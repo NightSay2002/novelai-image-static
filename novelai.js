@@ -9,6 +9,10 @@ const el = {
   novelAiClearTokenBtn: document.getElementById("novelAiClearTokenBtn"),
   novelAiModel: document.getElementById("novelAiModel"),
   novelAiModelDescription: document.getElementById("novelAiModelDescription"),
+  novelAiVibeCard: document.getElementById("novelAiVibeCard"),
+  novelAiVibeHint: document.getElementById("novelAiVibeHint"),
+  novelAiPreciseCard: document.getElementById("novelAiPreciseCard"),
+  novelAiPreciseHint: document.getElementById("novelAiPreciseHint"),
   novelAiPrompt: document.getElementById("novelAiPrompt"),
   novelAiFixedPromptList: document.getElementById("novelAiFixedPromptList"),
   novelAiAddFixedPromptBtn: document.getElementById("novelAiAddFixedPromptBtn"),
@@ -23,6 +27,7 @@ const el = {
   novelAiScale: document.getElementById("novelAiScale"),
   novelAiGuidanceSummary: document.getElementById("novelAiGuidanceSummary"),
   novelAiVarietyPlus: document.getElementById("novelAiVarietyPlus"),
+  novelAiVarietyField: document.getElementById("novelAiVarietyField"),
   novelAiVarietySummary: document.getElementById("novelAiVarietySummary"),
   novelAiCfgRescale: document.getElementById("novelAiCfgRescale"),
   novelAiSeed: document.getElementById("novelAiSeed"),
@@ -30,12 +35,14 @@ const el = {
   novelAiSampler: document.getElementById("novelAiSampler"),
   novelAiSamplerSummary: document.getElementById("novelAiSamplerSummary"),
   novelAiNoiseSchedule: document.getElementById("novelAiNoiseSchedule"),
+  novelAiNoiseScheduleField: document.getElementById("novelAiNoiseScheduleField"),
   novelAiBaseImageFile: document.getElementById("novelAiBaseImageFile"),
   novelAiBaseImage: document.getElementById("novelAiBaseImage"),
   novelAiBaseImagePreview: document.getElementById("novelAiBaseImagePreview"),
   novelAiClearBaseImageBtn: document.getElementById("novelAiClearBaseImageBtn"),
   novelAiStrength: document.getElementById("novelAiStrength"),
   novelAiNoise: document.getElementById("novelAiNoise"),
+  novelAiAutoCharacterPosition: document.getElementById("novelAiAutoCharacterPosition"),
   novelAiCharacterList: document.getElementById("novelAiCharacterList"),
   novelAiAddCharacterBtn: document.getElementById("novelAiAddCharacterBtn"),
   novelAiVibeList: document.getElementById("novelAiVibeList"),
@@ -57,7 +64,13 @@ const el = {
   novelAiGenerateLabel: document.getElementById("novelAiGenerateLabel"),
   novelAiOutputGrid: document.getElementById("novelAiOutputGrid"),
   novelAiHistoryGrid: document.getElementById("novelAiHistoryGrid"),
+  novelAiHistoryTabBtn: document.getElementById("novelAiHistoryTabBtn"),
+  novelAiFavoritesTabBtn: document.getElementById("novelAiFavoritesTabBtn"),
+  novelAiClearHistoryBtn: document.getElementById("novelAiClearHistoryBtn"),
   novelAiRefreshAlbumBtn: document.getElementById("novelAiRefreshAlbumBtn"),
+  novelAiHistoryPrevBtn: document.getElementById("novelAiHistoryPrevBtn"),
+  novelAiHistoryPageInfo: document.getElementById("novelAiHistoryPageInfo"),
+  novelAiHistoryNextBtn: document.getElementById("novelAiHistoryNextBtn"),
   novelAiStageSize: document.getElementById("novelAiStageSize"),
   novelAiDropOverlay: document.getElementById("novelAiDropOverlay"),
   novelAiDropChoiceDialog: document.getElementById("novelAiDropChoiceDialog"),
@@ -80,6 +93,13 @@ let novelAiPreciseImages = [];
 let novelAiCurrentImages = [];
 let novelAiHistoryItems = [];
 let novelAiSelectedHistoryId = "";
+let novelAiHistoryPage = 1;
+let novelAiHistoryTotal = 0;
+let novelAiHistoryRenderToken = 0;
+let novelAiHistoryObjectUrls = [];
+let novelAiMainImageObjectUrl = "";
+let novelAiImageViewerObjectUrl = "";
+let novelAiLibraryView = "history";
 let novelAiPendingDropFiles = [];
 let novelAiPendingDownloadItem = null;
 let novelAiDragDepth = 0;
@@ -109,8 +129,13 @@ const NOVELAI_TOKEN_SESSION_STORAGE_KEY = "novelai_image_static_api_token_sessio
 const NOVELAI_TOKEN_LOCAL_STORAGE_KEY = "novelai_image_static_api_token";
 const NOVELAI_REMEMBER_TOKEN_STORAGE_KEY = "novelai_image_static_remember_token";
 const NOVELAI_HISTORY_DB_NAME = "novelai_image_static";
+const NOVELAI_DB_VERSION = 3;
 const NOVELAI_HISTORY_STORE = "history";
-const NOVELAI_HISTORY_LIMIT = 80;
+const NOVELAI_FAVORITES_STORE = "favorites";
+const NOVELAI_REFERENCE_DRAFT_STORE = "referenceDraft";
+const NOVELAI_REFERENCE_DRAFT_ID = "current";
+const NOVELAI_HISTORY_PAGE_SIZE = 20;
+const NOVELAI_HISTORY_THUMBNAIL_SIZE = 192;
 const NOVELAI_IMAGE_API_BASE_URL = "https://image.novelai.net";
 const NOVELAI_REQUEST_TIMEOUT_MS = 600000;
 const NOVELAI_STANDARD_PNG_TEXT_KEYS = new Set([
@@ -123,6 +148,8 @@ const NOVELAI_STANDARD_PNG_TEXT_KEYS = new Set([
   "Comment"
 ]);
 const NOVELAI_MODEL_OPTIONS = [
+  ["nai-diffusion-5-full", "NAI Diffusion V5 Full"],
+  ["nai-diffusion-5-curated", "NAI Diffusion V5 Curated"],
   ["nai-diffusion-4-5-full", "NAI Diffusion V4.5 Full"],
   ["nai-diffusion-4-5-curated", "NAI Diffusion V4.5 Curated"],
   ["nai-diffusion-4-full", "NAI Diffusion V4 Full"],
@@ -131,6 +158,8 @@ const NOVELAI_MODEL_OPTIONS = [
   ["nai-diffusion-furry-3", "NAI Diffusion Furry V3"]
 ];
 const NOVELAI_MODEL_DESCRIPTIONS = {
+  "nai-diffusion-5-full": "最新、最完整的 V5 模型；Vibe、Precise 與 Variety+ 尚未支援。",
+  "nai-diffusion-5-curated": "較乾淨聚焦的 V5 模型；Vibe、Precise 與 Variety+ 尚未支援。",
   "nai-diffusion-4-5-full": "最新、最完整的 V4.5 模型。",
   "nai-diffusion-4-5-curated": "較乾淨聚焦的 V4.5 模型。",
   "nai-diffusion-4-full": "完整 V4 動漫模型。",
@@ -225,6 +254,48 @@ function closeImageViewerDialog() {
   } else {
     el.novelAiImageViewerDialog?.removeAttribute("open");
   }
+  releaseImageViewerResource();
+}
+
+function revokeObjectUrl(url = "") {
+  if (url) {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function releaseHistoryImageResources() {
+  novelAiHistoryObjectUrls.forEach(revokeObjectUrl);
+  novelAiHistoryObjectUrls = [];
+}
+
+function releaseMainImageResource() {
+  revokeObjectUrl(novelAiMainImageObjectUrl);
+  novelAiMainImageObjectUrl = "";
+}
+
+function releaseImageViewerResource() {
+  stopImageViewerDrag();
+  if (el.novelAiImageViewerImage) {
+    el.novelAiImageViewerImage.removeAttribute("src");
+  }
+  revokeObjectUrl(novelAiImageViewerObjectUrl);
+  novelAiImageViewerObjectUrl = "";
+}
+
+function createItemImageSource(item = {}, options = {}) {
+  const blob = options.thumbnail && item.thumbnailBlob instanceof Blob
+    ? item.thumbnailBlob
+    : item.imageBlob instanceof Blob
+      ? item.imageBlob
+      : null;
+  if (!blob) {
+    return {
+      src: item.dataUrl || item.imageUrl || "",
+      objectUrl: ""
+    };
+  }
+  const objectUrl = URL.createObjectURL(blob);
+  return { src: objectUrl, objectUrl };
 }
 
 function applyImageViewerTransform() {
@@ -389,6 +460,40 @@ function initializeTokenForm() {
   refreshStatus();
 }
 
+function showToast(message, type = "ok") {
+  if (!el.toast) {
+    return;
+  }
+  el.toast.textContent = message;
+  el.toast.className = `toast show${type === "error" ? " error" : ""}`;
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => {
+    el.toast.className = "toast";
+  }, 2600);
+}
+
+function truncateText(text = "", maxLength = 140) {
+  const compact = String(text || "").replace(/\s+/g, " ").trim();
+  return compact.length <= maxLength ? compact : `${compact.slice(0, Math.max(1, maxLength - 3))}...`;
+}
+
+function escapeHtml(value = "") {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sanitizeDownloadFileName(value = "novelai-image") {
+  return String(value || "novelai-image")
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, "_")
+    .replace(/\s+/g, "_")
+    .slice(0, 80) || "novelai-image";
+}
+
 function stripDataUrlPrefix(value = "") {
   return String(value || "").trim().replace(/^data:[^,]*,/iu, "").replace(/\s+/gu, "");
 }
@@ -399,36 +504,6 @@ function ensureImageDataUrl(value = "", fallbackMime = "image/png") {
     return text;
   }
   return `data:${fallbackMime};base64,${stripDataUrlPrefix(text)}`;
-}
-
-function bytesToBase64(bytes) {
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(...bytes.slice(offset, offset + chunkSize));
-  }
-  return btoa(binary);
-}
-
-function getImageExtensionFromMime(mimeType = "") {
-  if (mimeType === "image/webp") {
-    return "webp";
-  }
-  if (mimeType === "image/jpeg") {
-    return "jpg";
-  }
-  return "png";
-}
-
-function getMimeTypeFromFileName(fileName = "") {
-  const lower = String(fileName || "").toLowerCase();
-  if (lower.endsWith(".webp")) {
-    return "image/webp";
-  }
-  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
-    return "image/jpeg";
-  }
-  return "image/png";
 }
 
 function isImageFile(file) {
@@ -473,6 +548,68 @@ function ensureUploadImageDataUrl(dataUrl = "", file) {
     return text;
   }
   return `data:${getUploadImageMimeType(file)};base64,${stripDataUrlPrefix(text)}`;
+}
+
+function triggerBlobDownload(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function fillSelect(select, options = [], fallback = "") {
+  if (!select) {
+    return;
+  }
+  const currentValue = select.value || fallback;
+  select.innerHTML = "";
+  options.forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    select.appendChild(option);
+  });
+  if (currentValue && !options.some(([value]) => value === currentValue)) {
+    const option = document.createElement("option");
+    option.value = currentValue;
+    option.textContent = currentValue;
+    select.appendChild(option);
+  }
+  select.value = currentValue || fallback || options[0]?.[0] || "";
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.slice(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function getImageExtensionFromMime(mimeType = "") {
+  if (mimeType === "image/webp") {
+    return "webp";
+  }
+  if (mimeType === "image/jpeg") {
+    return "jpg";
+  }
+  return "png";
+}
+
+function getMimeTypeFromFileName(fileName = "") {
+  const lower = String(fileName || "").toLowerCase();
+  if (lower.endsWith(".webp")) {
+    return "image/webp";
+  }
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+    return "image/jpeg";
+  }
+  return "image/png";
 }
 
 function makeNovelAiCorrelationId() {
@@ -528,6 +665,10 @@ function isNovelAiV4Model(model = "") {
   return /nai-diffusion-4/u.test(String(model || ""));
 }
 
+function usesNovelAiStructuredPrompt(model = "") {
+  return isNovelAiV4Model(model) || isNovelAiV5Model(model);
+}
+
 function buildNovelAiV4Condition(baseCaption = "", characters = [], options = {}) {
   const charCaptions = characters
     .filter((character) => character?.enabled !== false)
@@ -552,7 +693,7 @@ function buildNovelAiV4Condition(baseCaption = "", characters = [], options = {}
       base_caption: String(baseCaption || "").trim(),
       char_captions: charCaptions
     },
-    use_coords: charCaptions.length > 0,
+    use_coords: options.negative !== true && options.useCoords === true && charCaptions.length > 0,
     use_order: charCaptions.length > 0,
     legacy_uc: false
   };
@@ -575,6 +716,7 @@ function normalizeApiReferenceImages(value = [], defaults = {}) {
 function normalizeNovelAiGenerationRequest(input = {}) {
   const source = input?.settings && typeof input.settings === "object" ? input.settings : input || {};
   const model = String(source.model || "nai-diffusion-4-5-full").trim();
+  const isV5 = isNovelAiV5Model(model);
   const prompt = String(source.prompt || source.input || "").trim();
   const promptTemplate = String(source.promptTemplate || source.prompt_template || "").trim();
   const fixedPrompt = source.fixedPrompt || source.fixed_prompt || null;
@@ -586,11 +728,11 @@ function normalizeNovelAiGenerationRequest(input = {}) {
   const steps = clampIntegerValue(source.steps, 28, 1, 50);
   const samples = clampIntegerValue(source.samples ?? source.n_samples, 1, 1, 6);
   const scale = clampNumberValue(source.scale, 5, 0, 20);
-  const varietyPlus = normalizeVarietyPlus(source);
+  const varietyPlus = !isV5 && normalizeVarietyPlus(source);
   const cfgRescale = clampNumberValue(source.cfgRescale ?? source.cfg_rescale, 0, 0, 1);
   const ucPreset = clampIntegerValue(source.ucPreset, 0, 0, 99);
   const sampler = String(source.sampler || "k_euler_ancestral").trim();
-  const noiseSchedule = String(source.noiseSchedule || source.noise_schedule || "karras").trim();
+  const noiseSchedule = isV5 ? "karras" : String(source.noiseSchedule || source.noise_schedule || "karras").trim();
   const imageFormat = String(source.imageFormat || source.image_format || "png").trim() === "webp" ? "webp" : "png";
   const rawSeed = Number(source.seed);
   const seed = Number.isFinite(rawSeed) && rawSeed >= 0
@@ -600,6 +742,9 @@ function normalizeNovelAiGenerationRequest(input = {}) {
   const strength = clampNumberValue(source.strength, 0.7, 0, 1);
   const noise = clampNumberValue(source.noise, 0, 0, 1);
   const characters = normalizeApiCharacters(source.characters || source.characterPrompts);
+  const characterPositionMode = source.characterPositionMode === "manual" || source.character_position_mode === "manual"
+    ? "manual"
+    : "auto";
   const vibeSource = source.vibeTransfer || source.vibe_transfer || {};
   const preciseSource = source.preciseReference || source.precise_reference || {};
   const vibeTransfer = {
@@ -631,8 +776,8 @@ function normalizeNovelAiGenerationRequest(input = {}) {
       fidelityMax: 1
     })
   };
-  const activeVibeImages = vibeTransfer.enabled ? vibeTransfer.images.filter((item) => item.enabled) : [];
-  const activePreciseImages = preciseReference.enabled ? preciseReference.images.filter((item) => item.enabled) : [];
+  const activeVibeImages = !isV5 && vibeTransfer.enabled ? vibeTransfer.images.filter((item) => item.enabled) : [];
+  const activePreciseImages = !isV5 && preciseReference.enabled ? preciseReference.images.filter((item) => item.enabled) : [];
   if (activeVibeImages.length > 0 && activePreciseImages.length > 0) {
     throw new Error("Vibe Transfer 與 Precise Reference 目前不能同時使用。");
   }
@@ -651,13 +796,22 @@ function normalizeNovelAiGenerationRequest(input = {}) {
     sm: Boolean(source.sm),
     sm_dyn: Boolean(source.smDyn || source.sm_dyn),
     cfg_rescale: cfgRescale,
-    skip_cfg_above_sigma: varietyPlus ? varietySigmaForModel(model) : null,
     noise_schedule: noiseSchedule,
-    params_version: clampIntegerValue(source.paramsVersion || source.params_version, isNovelAiV4Model(model) ? 3 : 1, 1, 10),
+    params_version: isV5
+      ? 4
+      : clampIntegerValue(source.paramsVersion || source.params_version, isNovelAiV4Model(model) ? 3 : 1, 1, 10),
     image_format: imageFormat,
     prompt,
     negative_prompt: negativePrompt
   };
+
+  if (isV5) {
+    const ucPresetHints = [2, 3, 2, 4, 0];
+    parameters.tag_hint_qt = parameters.qualityToggle ? 1 : 0;
+    parameters.tag_hint_uc_preset = ucPresetHints[ucPreset] ?? 2;
+  } else {
+    parameters.skip_cfg_above_sigma = varietyPlus ? varietySigmaForModel(model) : null;
+  }
 
   if (baseImage) {
     parameters.image = baseImage;
@@ -684,8 +838,8 @@ function normalizeNovelAiGenerationRequest(input = {}) {
     parameters.character_reference_fidelity_multiple = activePreciseImages.map((item) => item.fidelity);
   }
 
-  if (isNovelAiV4Model(model)) {
-    parameters.v4_prompt = buildNovelAiV4Condition(prompt, characters);
+  if (usesNovelAiStructuredPrompt(model)) {
+    parameters.v4_prompt = buildNovelAiV4Condition(prompt, characters, { useCoords: characterPositionMode === "manual" });
     parameters.v4_negative_prompt = buildNovelAiV4Condition(negativePrompt, characters, { negative: true });
   }
 
@@ -723,9 +877,10 @@ function normalizeNovelAiGenerationRequest(input = {}) {
     strength: baseImage ? strength : "",
     noise: baseImage ? noise : "",
     hasBaseImage: Boolean(baseImage),
+    characterPositionMode,
     characters,
     vibeTransfer: {
-      enabled: vibeTransfer.enabled,
+      enabled: !isV5 && vibeTransfer.enabled,
       strength: vibeTransfer.strength,
       informationExtracted: vibeTransfer.informationExtracted,
       imageCount: activeVibeImages.length,
@@ -737,7 +892,7 @@ function normalizeNovelAiGenerationRequest(input = {}) {
       }))
     },
     preciseReference: {
-      enabled: preciseReference.enabled,
+      enabled: !isV5 && preciseReference.enabled,
       strength: preciseReference.strength,
       fidelity: preciseReference.fidelity,
       imageCount: activePreciseImages.length,
@@ -894,71 +1049,6 @@ async function generateNovelAiImages(body = {}) {
   };
 }
 
-function showToast(message, type = "ok") {
-  if (!el.toast) {
-    return;
-  }
-  el.toast.textContent = message;
-  el.toast.className = `toast show${type === "error" ? " error" : ""}`;
-  clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => {
-    el.toast.className = "toast";
-  }, 2600);
-}
-
-function truncateText(text = "", maxLength = 140) {
-  const compact = String(text || "").replace(/\s+/g, " ").trim();
-  return compact.length <= maxLength ? compact : `${compact.slice(0, Math.max(1, maxLength - 3))}...`;
-}
-
-function escapeHtml(value = "") {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function sanitizeDownloadFileName(value = "novelai-image") {
-  return String(value || "novelai-image")
-    .trim()
-    .replace(/[\\/:*?"<>|]+/g, "_")
-    .replace(/\s+/g, "_")
-    .slice(0, 80) || "novelai-image";
-}
-
-function triggerBlobDownload(blob, fileName) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function fillSelect(select, options = [], fallback = "") {
-  if (!select) {
-    return;
-  }
-  const currentValue = select.value || fallback;
-  select.innerHTML = "";
-  options.forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    select.appendChild(option);
-  });
-  if (currentValue && !options.some(([value]) => value === currentValue)) {
-    const option = document.createElement("option");
-    option.value = currentValue;
-    option.textContent = currentValue;
-    select.appendChild(option);
-  }
-  select.value = currentValue || fallback || options[0]?.[0] || "";
-}
 
 function setSelectValue(select, value = "") {
   if (!select) {
@@ -1022,6 +1112,72 @@ function boolSetting(value, fallback = false) {
 
 function varietySigmaForModel(model = "") {
   return /nai-diffusion-4-5/u.test(String(model || "")) ? 58 : 19;
+}
+
+function isNovelAiV5Model(model = "") {
+  return /nai-diffusion-5/u.test(String(model || ""));
+}
+
+function syncNovelAiModelCapabilities(options = {}) {
+  const isV5 = isNovelAiV5Model(el.novelAiModel?.value);
+  const restorePrevious = options.restorePrevious !== false;
+  if (el.novelAiVarietyPlus) {
+    if (isV5) {
+      if (!el.novelAiVarietyPlus.disabled) {
+        el.novelAiVarietyPlus.dataset.previousChecked = String(el.novelAiVarietyPlus.checked);
+      }
+      el.novelAiVarietyPlus.checked = false;
+    } else if (!isV5 && el.novelAiVarietyPlus.disabled) {
+      if (restorePrevious) {
+        el.novelAiVarietyPlus.checked = el.novelAiVarietyPlus.dataset.previousChecked !== "false";
+      }
+      delete el.novelAiVarietyPlus.dataset.previousChecked;
+    }
+    el.novelAiVarietyPlus.disabled = isV5;
+  }
+  if (el.novelAiNoiseSchedule) {
+    if (isV5) {
+      if (!el.novelAiNoiseSchedule.disabled) {
+        el.novelAiNoiseSchedule.dataset.previousValue = el.novelAiNoiseSchedule.value;
+      }
+      el.novelAiNoiseSchedule.value = "karras";
+    } else if (!isV5 && el.novelAiNoiseSchedule.disabled) {
+      if (restorePrevious) {
+        setSelectValue(el.novelAiNoiseSchedule, el.novelAiNoiseSchedule.dataset.previousValue || "karras");
+      }
+      delete el.novelAiNoiseSchedule.dataset.previousValue;
+    }
+    el.novelAiNoiseSchedule.disabled = isV5;
+  }
+  [el.novelAiVibeCard, el.novelAiPreciseCard, el.novelAiVarietyField, el.novelAiNoiseScheduleField]
+    .filter(Boolean)
+    .forEach((node) => {
+      node.classList.toggle("is-model-unsupported", isV5);
+      node.setAttribute("aria-disabled", isV5 ? "true" : "false");
+    });
+  [el.novelAiVibeCard, el.novelAiPreciseCard]
+    .filter(Boolean)
+    .forEach((node) => {
+      node.hidden = isV5;
+      node.classList.toggle("hidden", isV5);
+    });
+  if (el.novelAiVibeHint) {
+    el.novelAiVibeHint.textContent = isV5
+      ? "NovelAI V5 目前尚未支援 Vibe Transfer；切回 V4 後會保留現有圖片。"
+      : "拖入圖片後選擇 Vibe Transfer。每張圖片都有獨立設定。";
+  }
+  if (el.novelAiPreciseHint) {
+    el.novelAiPreciseHint.textContent = isV5
+      ? "NovelAI V5 目前尚未支援 Precise Reference；切回 V4 後會保留現有圖片。"
+      : "拖入圖片後選擇 Precise Reference。每張圖片都有獨立設定。";
+  }
+  el.novelAiDropChoiceDialog?.querySelectorAll('[data-drop-action="vibe"], [data-drop-action="precise"]')
+    .forEach((button) => {
+      button.hidden = isV5;
+      button.classList.toggle("hidden", isV5);
+      button.disabled = isV5;
+      button.title = isV5 ? "NovelAI V5 目前尚未支援此功能" : "";
+    });
 }
 
 function normalizeVarietyPlus(source = {}, comment = {}) {
@@ -1307,6 +1463,7 @@ function normalizeSettings(value = {}) {
   const comment = source?.Comment && typeof source.Comment === "object" ? source.Comment : {};
   const sourceVibe = source.vibeTransfer || source.vibe_transfer || {};
   const sourcePrecise = source.preciseReference || source.precise_reference || {};
+  const sourceV4Prompt = source.v4_prompt || comment.v4_prompt || {};
   const promptCharacters = source.characters || source.characterPrompts || source.character_prompts ||
     comment.character_prompts || metadataCharacters(comment, source);
   const randomPrompt = normalizeRandomPromptMetadata(
@@ -1347,13 +1504,16 @@ function normalizeSettings(value = {}) {
     sampler: String(source.sampler || comment.sampler || "k_euler_ancestral").trim(),
     noiseSchedule: String(source.noiseSchedule || source.noise_schedule || comment.noise_schedule || "karras").trim(),
     loopCount: clampIntegerValue(source.loopCount ?? source.loop_count, 1, 0, 9999),
+    characterPositionMode: source.characterPositionMode === "manual" || source.character_position_mode === "manual" || comment.character_position_mode === "manual" || sourceV4Prompt.use_coords === true
+      ? "manual"
+      : "auto",
     baseImage: String(source.baseImage || source.image || "").trim(),
     strength: source.strength === "" || source.strength === undefined ? 0.7 : finiteNumber(source.strength, 0.7),
     noise: source.noise === "" || source.noise === undefined ? 0 : finiteNumber(source.noise, 0),
     characters: normalizeCharacters(promptCharacters),
     vibeTransfer: {
       enabled: sourceVibe.enabled !== false,
-      strength: finiteNumber(sourceVibe.strength ?? source.referenceStrength, 0.6),
+      strength: clampFiniteNumber(sourceVibe.strength ?? source.referenceStrength, 0.6, -1, 1),
       informationExtracted: finiteNumber(sourceVibe.informationExtracted ?? sourceVibe.information_extracted ?? source.referenceInformationExtracted, 1),
       images: normalizeImageItems(sourceVibe.images || source.vibeImages || [], "nai_vibe", {
         strength: sourceVibe.strength ?? source.referenceStrength ?? 0.6,
@@ -1364,8 +1524,8 @@ function normalizeSettings(value = {}) {
     },
     preciseReference: {
       enabled: sourcePrecise.enabled !== false,
-      strength: finiteNumber(sourcePrecise.strength, 1),
-      fidelity: finiteNumber(sourcePrecise.fidelity, 1),
+      strength: clampFiniteNumber(sourcePrecise.strength, 1, -1, 1),
+      fidelity: clampFiniteNumber(sourcePrecise.fidelity, 1, -1, 1),
       images: normalizeImageItems(sourcePrecise.images || source.preciseImages || source.character_references || [], "nai_precise", {
         strength: sourcePrecise.strength ?? 1,
         fidelity: sourcePrecise.fidelity ?? 1,
@@ -1393,7 +1553,18 @@ function xyFromPositionCell(row = 3, col = 3) {
 
 function positionLabel(x = 0.5, y = 0.5) {
   const { row, col } = positionCellFromXY(x, y);
-  return `R${row} C${col}`;
+  const rows = ["最上", "偏上", "中央", "偏下", "最下"];
+  const columns = ["最左", "偏左", "中央", "偏右", "最右"];
+  return `${rows[row - 1]}・${columns[col - 1]}`;
+}
+
+function syncCharacterPositionMode() {
+  const automatic = el.novelAiAutoCharacterPosition?.checked !== false;
+  el.novelAiCharacterList?.classList.toggle("is-auto-position", automatic);
+  el.novelAiCharacterList?.querySelectorAll(".nai-position-button").forEach((button) => { button.hidden = automatic; });
+  if (automatic) {
+    el.novelAiCharacterList?.querySelectorAll(".nai-position-grid").forEach((grid) => { grid.hidden = true; });
+  }
 }
 
 function collectCharacters() {
@@ -1441,7 +1612,7 @@ function renderCharacters(characters = novelAiCharactersDraft) {
           <button type="button" class="nai-danger-button" data-novelai-character-action="remove">刪除角色</button>
         </div>
       </div>
-      <button type="button" class="nai-position-button" data-novelai-character-action="toggle-position">位置 ${positionLabel(character.x, character.y)}</button>
+      <button type="button" class="nai-position-button" data-novelai-character-action="toggle-position">位置：${positionLabel(character.x, character.y)}</button>
       <div class="nai-position-grid" hidden></div>
       <input data-novelai-character-field="x" type="hidden" />
       <input data-novelai-character-field="y" type="hidden" />
@@ -1453,7 +1624,9 @@ function renderCharacters(characters = novelAiCharactersDraft) {
       for (let c = 1; c <= 5; c += 1) {
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = `${r},${c}`;
+        button.textContent = r === row && c === col ? "●" : "";
+        button.title = positionLabel((c - 1) / 4, (r - 1) / 4);
+        button.setAttribute("aria-label", button.title);
         button.dataset.novelaiCharacterAction = "select-position";
         button.dataset.row = String(r);
         button.dataset.col = String(c);
@@ -1469,6 +1642,7 @@ function renderCharacters(characters = novelAiCharactersDraft) {
     card.querySelector('[data-novelai-character-field="negativePrompt"]').value = character.negativePrompt || "";
     el.novelAiCharacterList.appendChild(card);
   });
+  syncCharacterPositionMode();
   updateNovelAiDuplicateWarnings();
 }
 
@@ -1676,7 +1850,7 @@ function renderBaseImagePreview(dataUrl = "") {
 function clearBaseImagePreview() {
   renderBaseImagePreview("");
   renderCostPreview();
-  saveSettingsDraft();
+  saveSettingsDraft({ includeReferenceImages: true });
 }
 
 function referenceRangeHtml(field, label, value, options = {}) {
@@ -2162,6 +2336,7 @@ function getFormSettings() {
     sampler: el.novelAiSampler?.value || "k_euler_ancestral",
     noiseSchedule: el.novelAiNoiseSchedule?.value || "karras",
     loopCount: numberValue(el.novelAiLoopCount, 1, { integer: true, min: 0, max: 9999 }),
+    characterPositionMode: el.novelAiAutoCharacterPosition?.checked === false ? "manual" : "auto",
     sizePreset: getSelectedSizePreset(),
     qualityToggle: true,
     baseImage: String(el.novelAiBaseImage?.value || "").trim(),
@@ -2221,8 +2396,12 @@ function setFormSettings(settings = {}, options = {}) {
   el.novelAiSeed.value = normalized.seed >= 0 ? Math.floor(normalized.seed) : "";
   setSelectValue(el.novelAiSampler, normalized.sampler);
   setSelectValue(el.novelAiNoiseSchedule, normalized.noiseSchedule);
+  syncNovelAiModelCapabilities({ restorePrevious: false });
   if (el.novelAiLoopCount) {
     el.novelAiLoopCount.value = String(normalized.loopCount ?? 1);
+  }
+  if (el.novelAiAutoCharacterPosition) {
+    el.novelAiAutoCharacterPosition.checked = normalized.characterPositionMode !== "manual";
   }
   el.novelAiStrength.value = normalized.strength ?? 0.7;
   el.novelAiNoise.value = normalized.noise ?? 0;
@@ -2265,7 +2444,9 @@ function setFormSettings(settings = {}, options = {}) {
   if (options.save !== false) {
     saveFixedPromptSnippets();
     saveRandomPromptSnippets();
-    saveSettingsDraft();
+    saveSettingsDraft({
+      includeReferenceImages: options.includeReferenceImages === true || options.includeBaseImage === true
+    });
   }
 }
 
@@ -2277,9 +2458,14 @@ function hasSettingsDraft(settings = {}) {
   return Boolean(settings && typeof settings === "object" && !Array.isArray(settings) && Object.keys(settings).length > 0);
 }
 
-function saveSettingsDraft() {
+function saveSettingsDraft(options = {}) {
+  const settings = getFormSettings();
+  if (options.includeReferenceImages === true) {
+    void saveReferenceImageDraft(settings).catch((error) => {
+      console.warn("NovelAI 參考圖片草稿保存失敗。", error);
+    });
+  }
   try {
-    const settings = getFormSettings();
     settings.baseImage = "";
     settings.vibeTransfer.images = [];
     settings.preciseReference.images = [];
@@ -2435,10 +2621,11 @@ function estimateAnlas(settings = getFormSettings()) {
 
 function renderCostPreview() {
   const settings = getFormSettings();
-  if (el.novelAiCostPreview) {
-    el.novelAiCostPreview.textContent = "";
-    el.novelAiCostPreview.title = "";
-  }
+  const estimate = estimateAnlas(settings);
+  const remaining = Number(novelAiStatusPayload?.remainingAnlas);
+  const remainingText = Number.isFinite(remaining) ? `｜目前剩餘 ${remaining} Anlas` : "";
+  el.novelAiCostPreview.textContent = `約 ${estimate} Anlas`;
+  el.novelAiCostPreview.title = `預估消耗：約 ${estimate} Anlas${remainingText}。實際以 NovelAI 扣除為準。`;
   updateStudioSummary(settings);
 }
 
@@ -2462,7 +2649,7 @@ function updateStudioSummary(settings = getFormSettings()) {
   el.novelAiModelDescription.textContent = NOVELAI_MODEL_DESCRIPTIONS[settings.model] || "自訂 NovelAI 圖像模型。";
   el.novelAiStepsSummary.textContent = String(settings.steps);
   el.novelAiGuidanceSummary.textContent = String(settings.scale);
-  el.novelAiVarietySummary.textContent = settings.varietyPlus ? "On" : "Off";
+  el.novelAiVarietySummary.textContent = isNovelAiV5Model(settings.model) ? "N/A" : settings.varietyPlus ? "On" : "Off";
   el.novelAiSeedSummary.textContent = settings.seed >= 0 ? String(settings.seed) : "N/A";
   el.novelAiSamplerSummary.textContent = getSelectedOptionLabel(el.novelAiSampler).replace(/^k_/u, "");
   el.novelAiStageSize.textContent = `${settings.width} × ${settings.height}`;
@@ -2568,6 +2755,9 @@ async function getItemDataUrl(item = {}) {
   if (item.dataUrl) {
     return item.dataUrl;
   }
+  if (item.imageBlob instanceof Blob) {
+    return blobToDataUrl(item.imageBlob);
+  }
   if (!item.imageUrl) {
     throw new Error("找不到圖片資料。");
   }
@@ -2576,6 +2766,23 @@ async function getItemDataUrl(item = {}) {
     throw new Error(`圖片讀取失敗(${response.status})。`);
   }
   return blobToDataUrl(await response.blob());
+}
+
+async function getItemBlob(item = {}) {
+  if (item.imageBlob instanceof Blob) {
+    return item.imageBlob;
+  }
+  if (item.dataUrl) {
+    return dataUrlToBlob(item.dataUrl);
+  }
+  if (!item.imageUrl) {
+    throw new Error("找不到圖片資料。");
+  }
+  const response = await fetch(item.imageUrl);
+  if (!response.ok) {
+    throw new Error(`圖片讀取失敗(${response.status})。`);
+  }
+  return response.blob();
 }
 
 function idbRequest(requestObject) {
@@ -2593,57 +2800,233 @@ function idbTransactionDone(transaction) {
   });
 }
 
-function openHistoryDb() {
+function openNovelAiDb() {
   return new Promise((resolve, reject) => {
     if (!window.indexedDB) {
-      reject(new Error("瀏覽器不支援本地歷史資料庫。"));
+      reject(new Error("瀏覽器不支援 NovelAI 本地資料庫。"));
       return;
     }
-    const requestObject = window.indexedDB.open(NOVELAI_HISTORY_DB_NAME, 1);
+    const requestObject = window.indexedDB.open(NOVELAI_HISTORY_DB_NAME, NOVELAI_DB_VERSION);
     requestObject.onupgradeneeded = () => {
       const db = requestObject.result;
-      if (!db.objectStoreNames.contains(NOVELAI_HISTORY_STORE)) {
-        const store = db.createObjectStore(NOVELAI_HISTORY_STORE, { keyPath: "id" });
-        store.createIndex("createdAt", "createdAt", { unique: false });
+      [NOVELAI_HISTORY_STORE, NOVELAI_FAVORITES_STORE].forEach((storeName) => {
+        const store = db.objectStoreNames.contains(storeName)
+          ? requestObject.transaction.objectStore(storeName)
+          : db.createObjectStore(storeName, { keyPath: "id" });
+        if (!store.indexNames.contains("createdAt")) {
+          store.createIndex("createdAt", "createdAt", { unique: false });
+        }
+      });
+      if (!db.objectStoreNames.contains(NOVELAI_REFERENCE_DRAFT_STORE)) {
+        db.createObjectStore(NOVELAI_REFERENCE_DRAFT_STORE, { keyPath: "id" });
       }
     };
     requestObject.onsuccess = () => resolve(requestObject.result);
-    requestObject.onerror = () => reject(requestObject.error || new Error("本地歷史資料庫開啟失敗。"));
+    requestObject.onerror = () => reject(requestObject.error || new Error("NovelAI 本地資料庫開啟失敗。"));
   });
 }
 
-async function listHistory(limit = NOVELAI_HISTORY_LIMIT) {
-  const db = await openHistoryDb();
-  try {
-    const items = await idbRequest(db.transaction(NOVELAI_HISTORY_STORE, "readonly").objectStore(NOVELAI_HISTORY_STORE).getAll());
-    return (Array.isArray(items) ? items : [])
-      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
-      .slice(0, limit);
-  } finally {
-    db.close();
-  }
+function createReferenceImageDraft(settings = {}) {
+  return {
+    id: NOVELAI_REFERENCE_DRAFT_ID,
+    baseImage: String(settings.baseImage || "").trim(),
+    vibeTransfer: {
+      images: normalizeImageItems(settings.vibeTransfer?.images, "nai_vibe", {
+        strength: 0.6,
+        informationExtracted: 1,
+        strengthMin: -1,
+        strengthMax: 1
+      })
+    },
+    preciseReference: {
+      images: normalizeImageItems(settings.preciseReference?.images, "nai_precise", {
+        strength: 1,
+        fidelity: 1,
+        strengthMin: -1,
+        strengthMax: 1,
+        fidelityMin: -1,
+        fidelityMax: 1
+      })
+    },
+    updatedAt: new Date().toISOString()
+  };
 }
 
-async function saveHistoryItems(items = []) {
-  if (!items.length) {
-    return;
-  }
-  const db = await openHistoryDb();
+async function saveReferenceImageDraft(settings = {}) {
+  const draft = createReferenceImageDraft(settings);
+  const db = await openNovelAiDb();
   try {
-    const transaction = db.transaction(NOVELAI_HISTORY_STORE, "readwrite");
-    const store = transaction.objectStore(NOVELAI_HISTORY_STORE);
-    items.forEach((item) => store.put(item));
+    const transaction = db.transaction(NOVELAI_REFERENCE_DRAFT_STORE, "readwrite");
+    transaction.objectStore(NOVELAI_REFERENCE_DRAFT_STORE).put(draft);
     await idbTransactionDone(transaction);
   } finally {
     db.close();
   }
 }
 
-async function deleteHistoryItem(id = "") {
-  const db = await openHistoryDb();
+async function loadReferenceImageDraft() {
+  const db = await openNovelAiDb();
+  try {
+    const store = db.transaction(NOVELAI_REFERENCE_DRAFT_STORE, "readonly")
+      .objectStore(NOVELAI_REFERENCE_DRAFT_STORE);
+    return await idbRequest(store.get(NOVELAI_REFERENCE_DRAFT_ID));
+  } finally {
+    db.close();
+  }
+}
+
+async function listHistoryPage(page = 1, pageSize = NOVELAI_HISTORY_PAGE_SIZE, storeName = NOVELAI_HISTORY_STORE) {
+  const db = await openNovelAiDb();
+  try {
+    const countStore = db.transaction(storeName, "readonly").objectStore(storeName);
+    const total = await idbRequest(countStore.count());
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const currentPage = Math.min(totalPages, Math.max(1, Math.floor(Number(page) || 1)));
+    const offset = (currentPage - 1) * pageSize;
+    const transaction = db.transaction(storeName, "readonly");
+    const store = transaction.objectStore(storeName);
+    const source = store.index("createdAt");
+    const items = await new Promise((resolve, reject) => {
+      const results = [];
+      let advanced = offset === 0;
+      const requestObject = source.openCursor(null, "prev");
+      requestObject.onsuccess = () => {
+        const cursor = requestObject.result;
+        if (!cursor || results.length >= pageSize) {
+          resolve(results);
+          return;
+        }
+        if (!advanced) {
+          advanced = true;
+          cursor.advance(offset);
+          return;
+        }
+        results.push(cursor.value);
+        cursor.continue();
+      };
+      requestObject.onerror = () => reject(requestObject.error || new Error("本地歷史讀取失敗。"));
+    });
+    return { items, total, totalPages, page: currentPage };
+  } finally {
+    db.close();
+  }
+}
+
+function normalizeAlbumItem(item = {}) {
+  return {
+    ...item,
+    metadata: item.metadata && typeof item.metadata === "object" ? item.metadata : {},
+    imageUrl: String(item.imageUrl || "").trim(),
+    isFavorite: true
+  };
+}
+
+async function listAlbumPage(page = 1, pageSize = NOVELAI_HISTORY_PAGE_SIZE) {
+  const result = await listHistoryPage(page, pageSize, NOVELAI_FAVORITES_STORE);
+  return {
+    ...result,
+    items: result.items.map(normalizeAlbumItem)
+  };
+}
+
+function canvasToBlob(canvas, type = "image/webp", quality = 0.82) {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+async function createHistoryThumbnailBlob(imageBlob) {
+  if (!(imageBlob instanceof Blob) || typeof createImageBitmap !== "function") {
+    return null;
+  }
+  let bitmap = null;
+  try {
+    bitmap = await createImageBitmap(imageBlob);
+    const scale = Math.min(1, NOVELAI_HISTORY_THUMBNAIL_SIZE / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) {
+      return null;
+    }
+    context.drawImage(bitmap, 0, 0, width, height);
+    return await canvasToBlob(canvas);
+  } catch {
+    return null;
+  } finally {
+    bitmap?.close?.();
+  }
+}
+
+async function prepareHistoryItemForStorage(item = {}) {
+  const stored = { ...item };
+  if (!(stored.imageBlob instanceof Blob) && stored.dataUrl) {
+    const imageBlob = dataUrlToBlob(stored.dataUrl);
+    if (imageBlob) {
+      stored.imageBlob = imageBlob;
+      delete stored.dataUrl;
+    }
+  }
+  if (stored.imageBlob instanceof Blob && !(stored.thumbnailBlob instanceof Blob)) {
+    stored.thumbnailBlob = await createHistoryThumbnailBlob(stored.imageBlob);
+  }
+  return stored;
+}
+
+async function saveHistoryItems(items = [], storeName = NOVELAI_HISTORY_STORE) {
+  if (!items.length) {
+    return;
+  }
+  const storedItems = [];
+  for (const item of items) {
+    storedItems.push(await prepareHistoryItemForStorage(item));
+  }
+  const db = await openNovelAiDb();
+  try {
+    const transaction = db.transaction(storeName, "readwrite");
+    const store = transaction.objectStore(storeName);
+    storedItems.forEach((item) => store.put(item));
+    await idbTransactionDone(transaction);
+  } finally {
+    db.close();
+  }
+}
+
+async function deleteHistoryItem(id = "", storeName = NOVELAI_HISTORY_STORE) {
+  const db = await openNovelAiDb();
+  try {
+    const transaction = db.transaction(storeName, "readwrite");
+    transaction.objectStore(storeName).delete(id);
+    await idbTransactionDone(transaction);
+  } finally {
+    db.close();
+  }
+}
+
+async function moveLocalImage(item = {}, fromStore, toStore, isFavorite) {
+  const stored = await prepareHistoryItemForStorage({
+    ...item,
+    imageUrl: "",
+    isFavorite
+  });
+  const db = await openNovelAiDb();
+  try {
+    const transaction = db.transaction([fromStore, toStore], "readwrite");
+    transaction.objectStore(toStore).put(stored);
+    transaction.objectStore(fromStore).delete(stored.id);
+    await idbTransactionDone(transaction);
+    return stored;
+  } finally {
+    db.close();
+  }
+}
+
+async function clearHistoryItems() {
+  const db = await openNovelAiDb();
   try {
     const transaction = db.transaction(NOVELAI_HISTORY_STORE, "readwrite");
-    transaction.objectStore(NOVELAI_HISTORY_STORE).delete(id);
+    transaction.objectStore(NOVELAI_HISTORY_STORE).clear();
     await idbTransactionDone(transaction);
   } finally {
     db.close();
@@ -2744,7 +3127,9 @@ function openImageContentDialog(item = {}) {
 }
 
 function openImageViewerDialog(item = {}) {
-  const imageSrc = item.dataUrl || item.imageUrl || "";
+  releaseImageViewerResource();
+  const imageSource = createItemImageSource(item);
+  const imageSrc = imageSource.src;
   if (!imageSrc) {
     showToast("沒有可檢視的圖片。", "error");
     return;
@@ -2753,6 +3138,7 @@ function openImageViewerDialog(item = {}) {
     window.open(imageSrc, "_blank", "noopener,noreferrer");
     return;
   }
+  novelAiImageViewerObjectUrl = imageSource.objectUrl;
   const title = itemPrompt(item) || item.fileName || "NovelAI Image";
   el.novelAiImageViewerImage.src = imageSrc;
   el.novelAiImageViewerImage.alt = title;
@@ -2777,6 +3163,7 @@ function makeActionButton(text, className, handler) {
 }
 
 function renderMainImage(item = null) {
+  releaseMainImageResource();
   if (!item) {
     novelAiSelectedHistoryId = "";
     updateActiveHistoryItem();
@@ -2793,8 +3180,11 @@ function renderMainImage(item = null) {
   const preview = document.createElement("div");
   preview.className = "novelai-image-preview";
   const img = document.createElement("img");
-  img.src = item.dataUrl || item.imageUrl || "";
+  const imageSource = createItemImageSource(item);
+  novelAiMainImageObjectUrl = imageSource.objectUrl;
+  img.src = imageSource.src;
   img.alt = itemPrompt(item) || item.fileName || "NovelAI image";
+  img.decoding = "async";
   preview.appendChild(img);
   preview.title = "點擊放大檢視";
   preview.addEventListener("click", () => openImageViewerDialog(item));
@@ -2807,9 +3197,23 @@ function renderMainImage(item = null) {
   `;
   const actions = document.createElement("div");
   actions.className = "novelai-image-actions";
+  const favoriteAction = makeActionButton(
+    item.isFavorite ? "取消收藏" : "收藏",
+    "secondary nai-favorite-action",
+    async () => {
+      favoriteAction.disabled = true;
+      const changed = item.isFavorite
+        ? await unfavoriteImage(item)
+        : await favoriteImage(item);
+      if (!changed && favoriteAction.isConnected) {
+        favoriteAction.disabled = false;
+      }
+    }
+  );
   actions.append(
     makeActionButton("放大", "secondary nai-view-action", () => openImageViewerDialog(item)),
     makeActionButton("內容", "secondary nai-content-action", () => openImageContentDialog(item)),
+    favoriteAction,
     makeActionButton("還原設定", "nai-restore-action", () => {
       applyMetadataToForm(item.metadata || item.settings || {});
       showToast("已把圖片設定還原到表單");
@@ -2880,11 +3284,12 @@ function onHistoryKeyboardNavigation(event) {
 
 function renderHistoryList(items = []) {
   novelAiHistoryItems = Array.isArray(items) ? items : [];
+  releaseHistoryImageResources();
   el.novelAiHistoryGrid.innerHTML = "";
   if (!novelAiHistoryItems.length) {
     const empty = document.createElement("p");
     empty.className = "nai-empty-inline";
-    empty.textContent = "還沒有生成歷史。";
+    empty.textContent = novelAiLibraryView === "favorites" ? "還沒有收藏圖片。" : "還沒有生成歷史。";
     el.novelAiHistoryGrid.appendChild(empty);
     return;
   }
@@ -2898,14 +3303,38 @@ function renderHistoryList(items = []) {
         <strong></strong>
         <span></span>
       </div>
-      <button type="button" class="muted" data-history-action="delete">×</button>
+      <button type="button" class="muted nai-history-item-action" data-history-action="remove"></button>
     `;
-    card.querySelector("img").src = item.dataUrl || item.imageUrl || "";
+    const image = card.querySelector("img");
+    const imageSource = createItemImageSource(item, { thumbnail: true });
+    if (imageSource.objectUrl) {
+      novelAiHistoryObjectUrls.push(imageSource.objectUrl);
+    }
+    image.src = imageSource.src;
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.fetchPriority = "low";
     card.querySelector("strong").textContent = truncateText(itemPrompt(item) || item.fileName || "NovelAI Image", 36);
     card.querySelector("span").textContent = item.createdAt ? new Date(item.createdAt).toLocaleString("zh-Hant") : "";
     card.querySelector('[data-history-action="select"]').addEventListener("click", () => selectHistoryItem(item, { scroll: true }));
-    card.querySelector('[data-history-action="delete"]').addEventListener("click", async () => {
+    const removeButton = card.querySelector('[data-history-action="remove"]');
+    const isFavorite = novelAiLibraryView === "favorites";
+    removeButton.textContent = isFavorite ? "取消" : "×";
+    removeButton.setAttribute("aria-label", isFavorite ? "取消收藏" : "刪除歷史圖片");
+    removeButton.title = isFavorite ? "取消收藏並移回歷史" : "刪除歷史圖片";
+    removeButton.addEventListener("click", async () => {
+      removeButton.disabled = true;
+      if (isFavorite) {
+        const changed = await unfavoriteImage(item);
+        if (!changed && removeButton.isConnected) {
+          removeButton.disabled = false;
+        }
+        return;
+      }
       await deleteHistoryItem(item.id);
+      if (novelAiSelectedHistoryId === item.id) {
+        renderMainImage(null);
+      }
       await renderHistory();
       showToast("已刪除本地歷史圖片");
     });
@@ -2914,11 +3343,94 @@ function renderHistoryList(items = []) {
   updateActiveHistoryItem();
 }
 
-async function renderHistory() {
+function renderHistoryPagination() {
+  const totalPages = Math.max(1, Math.ceil(novelAiHistoryTotal / NOVELAI_HISTORY_PAGE_SIZE));
+  const showingFavorites = novelAiLibraryView === "favorites";
+  el.novelAiHistoryTabBtn?.classList.toggle("active", !showingFavorites);
+  el.novelAiHistoryTabBtn?.setAttribute("aria-selected", showingFavorites ? "false" : "true");
+  el.novelAiFavoritesTabBtn?.classList.toggle("active", showingFavorites);
+  el.novelAiFavoritesTabBtn?.setAttribute("aria-selected", showingFavorites ? "true" : "false");
+  el.novelAiHistoryGrid?.setAttribute(
+    "aria-labelledby",
+    showingFavorites ? "novelAiFavoritesTabBtn" : "novelAiHistoryTabBtn"
+  );
+  if (el.novelAiHistoryPageInfo) {
+    el.novelAiHistoryPageInfo.textContent = novelAiHistoryTotal
+      ? `${novelAiHistoryPage} / ${totalPages} · ${novelAiHistoryTotal} 張`
+      : "0 張";
+  }
+  if (el.novelAiHistoryPrevBtn) {
+    el.novelAiHistoryPrevBtn.disabled = novelAiHistoryPage <= 1;
+  }
+  if (el.novelAiHistoryNextBtn) {
+    el.novelAiHistoryNextBtn.disabled = novelAiHistoryPage >= totalPages;
+  }
+  if (el.novelAiClearHistoryBtn) {
+    el.novelAiClearHistoryBtn.hidden = showingFavorites;
+    el.novelAiClearHistoryBtn.disabled = showingFavorites || novelAiHistoryTotal === 0;
+  }
+}
+
+async function renderHistory(options = {}) {
+  const renderToken = ++novelAiHistoryRenderToken;
+  renderHistoryPagination();
   try {
-    renderHistoryList(await listHistory());
+    const result = novelAiLibraryView === "favorites"
+      ? await listAlbumPage(novelAiHistoryPage, NOVELAI_HISTORY_PAGE_SIZE, {
+        reload: options.reloadAlbum === true
+      })
+      : await listHistoryPage(novelAiHistoryPage);
+    if (renderToken !== novelAiHistoryRenderToken) {
+      return;
+    }
+    novelAiHistoryPage = result.page;
+    novelAiHistoryTotal = result.total;
+    renderHistoryList(result.items);
+    renderHistoryPagination();
   } catch (error) {
-    renderEmpty(el.novelAiHistoryGrid, error.message || "本地歷史讀取失敗。");
+    if (renderToken !== novelAiHistoryRenderToken) {
+      return;
+    }
+    novelAiHistoryTotal = 0;
+    renderEmpty(
+      el.novelAiHistoryGrid,
+      error.message || (novelAiLibraryView === "favorites" ? "收藏讀取失敗。" : "本地歷史讀取失敗。")
+    );
+    renderHistoryPagination();
+  }
+}
+
+async function setNovelAiLibraryView(view = "history") {
+  if (!["history", "favorites"].includes(view)) {
+    return;
+  }
+  novelAiLibraryView = view;
+  novelAiHistoryPage = 1;
+  renderHistoryPagination();
+  await renderHistory();
+  el.novelAiHistoryGrid?.scrollTo?.({ top: 0 });
+}
+
+async function clearHistoryFromUi() {
+  if (novelAiLibraryView !== "history" || !novelAiHistoryTotal) {
+    return;
+  }
+  const confirmed = window.confirm("確定要清空所有 NovelAI 本地歷史圖片嗎？此操作無法復原。");
+  if (!confirmed) {
+    return;
+  }
+  el.novelAiClearHistoryBtn.disabled = true;
+  try {
+    await clearHistoryItems();
+    novelAiHistoryPage = 1;
+    novelAiHistoryTotal = 0;
+    novelAiSelectedHistoryId = "";
+    await renderHistory();
+    showToast("已清空本地歷史圖片");
+  } catch (error) {
+    showToast(error.message || "本地歷史清空失敗。", "error");
+  } finally {
+    el.novelAiClearHistoryBtn.disabled = novelAiHistoryTotal === 0;
   }
 }
 
@@ -3100,7 +3612,7 @@ function stripPngTextMetadata(bytes) {
   }
   const output = [bytes.slice(0, 8)];
   chunks.forEach((chunk) => {
-    if (["tEXt", "iTXt", "zTXt"].includes(chunk.type)) {
+    if (chunk.type === "tEXt" || chunk.type === "iTXt" || chunk.type === "zTXt") {
       return;
     }
     output.push(bytes.slice(chunk.start, chunk.end));
@@ -3144,8 +3656,8 @@ function buildNovelAiCompatibleComment(item = {}) {
           centers: [{ x: character.x ?? 0.5, y: character.y ?? 0.5 }]
         }))
       },
-      use_coords: true,
-      use_order: true,
+      use_coords: settings.characterPositionMode === "manual" && (settings.characters || []).some((character) => character.enabled !== false),
+      use_order: (settings.characters || []).some((character) => character.enabled !== false),
       legacy_uc: false
     },
     v4_negative_prompt: parameters.v4_negative_prompt || {
@@ -3207,7 +3719,7 @@ function buildDownloadMetadata(item = {}) {
     Software: "NovelAI",
     Source: String(request?.model || settings.model || "NovelAI"),
     Comment: buildNovelAiCompatibleComment(item),
-    NovelAIMetadata: fullMetadata
+    TimeTavernNovelAIMetadata: fullMetadata
   };
 }
 
@@ -3241,8 +3753,7 @@ function injectPngMetadataForDownload(blob, item = {}) {
 function stripPngMetadataForDownload(blob) {
   return blob.arrayBuffer().then((buffer) => {
     const bytes = new Uint8Array(buffer);
-    const iendOffset = findPngIendOffset(bytes);
-    if (iendOffset < 0) {
+    if (findPngIendOffset(bytes) < 0) {
       return blob;
     }
     return new Blob([stripPngTextMetadata(bytes)], { type: "image/png" });
@@ -3269,11 +3780,10 @@ function closeDownloadDialog() {
 
 async function handleDownloadChoice(mode = "cancel") {
   const item = novelAiPendingDownloadItem;
+  closeDownloadDialog();
   if (!item || mode === "cancel") {
-    closeDownloadDialog();
     return;
   }
-  closeDownloadDialog();
   await downloadImage(item, { includeMetadata: mode === "metadata" });
 }
 
@@ -3282,6 +3792,8 @@ async function downloadImage(item = {}, options = {}) {
   try {
     let blob = item.dataUrl
       ? dataUrlToBlob(item.dataUrl)
+      : item.imageBlob instanceof Blob
+        ? item.imageBlob
       : await fetch(item.imageUrl).then((response) => {
         if (!response.ok) {
           throw new Error(`圖片下載失敗(${response.status})。`);
@@ -3295,12 +3807,50 @@ async function downloadImage(item = {}, options = {}) {
         : await stripPngMetadataForDownload(blob);
     }
     triggerBlobDownload(blob, fileName);
-    showToast(includeMetadata ? "已下載圖片，包含 Prompt metadata" : "已下載純圖片");
+    showToast(includeMetadata ? "已下載圖片，包含設定 metadata" : "已下載純圖片");
   } catch (error) {
     showToast(error.message || "圖片下載失敗", "error");
   }
 }
 
+async function favoriteImage(item = {}) {
+  try {
+    const favoriteItem = await moveLocalImage(
+      item,
+      NOVELAI_HISTORY_STORE,
+      NOVELAI_FAVORITES_STORE,
+      true
+    );
+    novelAiHistoryPage = 1;
+    await renderHistory();
+    renderMainImage(favoriteItem);
+    showToast(`已收藏：${favoriteItem.fileName || "NovelAI 圖片"}`);
+    return true;
+  } catch (error) {
+    showToast(error.message || "收藏失敗", "error");
+    return false;
+  }
+}
+
+async function unfavoriteImage(item = {}) {
+  try {
+    const historyItem = await moveLocalImage(
+      item,
+      NOVELAI_FAVORITES_STORE,
+      NOVELAI_HISTORY_STORE,
+      false
+    );
+    novelAiLibraryView = "history";
+    novelAiHistoryPage = 1;
+    await renderHistory();
+    renderMainImage(historyItem);
+    showToast("已取消收藏並移回歷史");
+    return true;
+  } catch (error) {
+    showToast(error.message || "取消收藏失敗", "error");
+    return false;
+  }
+}
 function readPngChunkType(bytes, offset) {
   return String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
 }
@@ -3429,6 +3979,17 @@ async function importMetadataFromFile(file) {
   }
 }
 
+async function hasImportableNovelAiMetadata(file) {
+  if (!file) {
+    return false;
+  }
+  try {
+    return Boolean(extractMetadataFromPng(new Uint8Array(await file.arrayBuffer())));
+  } catch {
+    return false;
+  }
+}
+
 function getImageFilesFromTransfer(dataTransfer) {
   const itemFiles = Array.from(dataTransfer?.items || [])
     .filter((item) => item.kind === "file")
@@ -3448,6 +4009,11 @@ function transferHasImage(dataTransfer) {
     items.some((item) => item.kind === "file" && (!item.type || item.type.startsWith("image/")));
 }
 
+function setDropActive(active) {
+  document.body.classList.toggle("is-novelai-drop-active", Boolean(active));
+  el.novelAiDropOverlay?.setAttribute("aria-hidden", active ? "false" : "true");
+}
+
 function renderDropChoiceText(files = []) {
   const firstFile = files[0];
   el.novelAiDropChoiceText.replaceChildren();
@@ -3459,11 +4025,6 @@ function renderDropChoiceText(files = []) {
   name.title = files.length > 1 ? files.map((file) => file?.name || "圖片").join("\n") : firstFile?.name || "圖片";
   name.textContent = files.length > 1 ? `${firstFile?.name || "圖片"} 等 ${files.length} 張` : firstFile?.name || "圖片";
   el.novelAiDropChoiceText.appendChild(name);
-}
-
-function setDropActive(active) {
-  document.body.classList.toggle("is-novelai-drop-active", Boolean(active));
-  el.novelAiDropOverlay?.setAttribute("aria-hidden", active ? "false" : "true");
 }
 
 async function addFilesToCollection(files = [], target = "vibe") {
@@ -3483,18 +4044,29 @@ async function addFilesToCollection(files = [], target = "vibe") {
   }
   renderAllReferences();
   renderCostPreview();
-  saveSettingsDraft();
+  saveSettingsDraft({ includeReferenceImages: true });
 }
 
 async function showDropChoiceDialog(files = []) {
   novelAiPendingDropFiles = files;
   el.novelAiDropChoicePreview.innerHTML = "";
   const firstFile = files[0];
+  const metadataButton = el.novelAiDropChoiceDialog.querySelector('[data-drop-action="metadata"]');
+  if (metadataButton) {
+    metadataButton.hidden = true;
+  }
   if (firstFile) {
+    const [previewDataUrl, hasMetadata] = await Promise.all([
+      readImageFileAsDataUrl(firstFile),
+      hasImportableNovelAiMetadata(firstFile)
+    ]);
     const img = document.createElement("img");
-    img.src = await readImageFileAsDataUrl(firstFile);
+    img.src = previewDataUrl;
     img.alt = firstFile.name || "Dropped image";
     el.novelAiDropChoicePreview.appendChild(img);
+    if (metadataButton) {
+      metadataButton.hidden = !hasMetadata;
+    }
   }
   renderDropChoiceText(files);
   if (typeof el.novelAiDropChoiceDialog.showModal === "function") {
@@ -3519,6 +4091,11 @@ async function handleDropChoice(action = "cancel") {
     closeDropChoiceDialog();
     return;
   }
+  if (isNovelAiV5Model(el.novelAiModel?.value) && ["vibe", "precise"].includes(action)) {
+    showToast("NovelAI V5 目前尚未支援這種參考圖。", "error");
+    closeDropChoiceDialog();
+    return;
+  }
   try {
     if (action === "vibe") {
       await addFilesToCollection(files, "vibe");
@@ -3526,7 +4103,7 @@ async function handleDropChoice(action = "cancel") {
     } else if (action === "img2img") {
       renderBaseImagePreview(await readImageFileAsDataUrl(files[0], { normalizeForNovelAi: true }));
       renderCostPreview();
-      saveSettingsDraft();
+      saveSettingsDraft({ includeReferenceImages: true });
       showToast("已設定 Image2Image 圖片");
     } else if (action === "precise") {
       await addFilesToCollection(files, "precise");
@@ -3579,11 +4156,14 @@ function handleReferenceListAction(type, event) {
       novelAiPreciseImages = [...list];
     }
     renderCostPreview();
-    saveSettingsDraft();
+    saveSettingsDraft({ includeReferenceImages: event.type === "change" });
     return;
   }
   const target = event.target?.closest?.("[data-reference-action]");
   if (!target) {
+    return;
+  }
+  if (event.type !== "click") {
     return;
   }
   const card = target.closest(".nai-reference-item");
@@ -3605,7 +4185,7 @@ function handleReferenceListAction(type, event) {
   }
   renderAllReferences();
   renderCostPreview();
-  saveSettingsDraft();
+  saveSettingsDraft({ includeReferenceImages: true });
 }
 
 function getRandomDelayMs(min = 1000, max = 5000) {
@@ -3643,6 +4223,7 @@ function getValidatedGenerationSettings() {
     return null;
   }
   if (
+    !isNovelAiV5Model(settings.model) &&
     settings.vibeTransfer.enabled && activeImageCount(settings.vibeTransfer.images) &&
     settings.preciseReference.enabled && activeImageCount(settings.preciseReference.images)
   ) {
@@ -3682,6 +4263,8 @@ async function runNovelAiGenerationOnce(options = {}) {
     novelAiCurrentImages = generatedImages;
     renderMainImage(generatedImages[0] || null);
     await saveHistoryItems(generatedImages);
+    novelAiLibraryView = "history";
+    novelAiHistoryPage = 1;
     await renderHistory();
     refreshStatus();
     if (showSuccessToast) {
@@ -3753,10 +4336,14 @@ async function loopGenerateImages() {
 
 function bindEvents() {
   const onFormChange = (event) => {
-    if (event?.target === el.novelAiSizePreset) {
+    if (event?.target === el.novelAiModel) {
+      syncNovelAiModelCapabilities();
+    } else if (event?.target === el.novelAiSizePreset) {
       applySizePreset(event.target.value);
     } else if (event?.target === el.novelAiWidth || event?.target === el.novelAiHeight) {
       updateSizePresetFromDimensions();
+    } else if (event?.target === el.novelAiAutoCharacterPosition) {
+      syncCharacterPositionMode();
     }
     novelAiCharactersDraft = collectCharacters();
     updateRangeValues();
@@ -3782,7 +4369,35 @@ function bindEvents() {
     await injectNovelAiDefaultsFromFile(el.novelAiDefaultsFile.files?.[0]);
   });
   el.novelAiRefreshStatusBtn.addEventListener("click", refreshStatus);
-  el.novelAiRefreshAlbumBtn.addEventListener("click", renderHistory);
+  el.novelAiRefreshAlbumBtn.addEventListener("click", async () => {
+    novelAiHistoryPage = 1;
+    await renderHistory({ reloadAlbum: novelAiLibraryView === "favorites" });
+  });
+  el.novelAiHistoryTabBtn?.addEventListener("click", () => setNovelAiLibraryView("history"));
+  el.novelAiFavoritesTabBtn?.addEventListener("click", () => setNovelAiLibraryView("favorites"));
+  el.novelAiClearHistoryBtn?.addEventListener("click", clearHistoryFromUi);
+  el.novelAiHistoryPrevBtn?.addEventListener("click", async () => {
+    if (novelAiHistoryPage <= 1) {
+      return;
+    }
+    novelAiHistoryPage -= 1;
+    await renderHistory();
+    el.novelAiHistoryGrid?.scrollTo?.({ top: 0 });
+  });
+  el.novelAiHistoryNextBtn?.addEventListener("click", async () => {
+    const totalPages = Math.max(1, Math.ceil(novelAiHistoryTotal / NOVELAI_HISTORY_PAGE_SIZE));
+    if (novelAiHistoryPage >= totalPages) {
+      return;
+    }
+    novelAiHistoryPage += 1;
+    await renderHistory();
+    el.novelAiHistoryGrid?.scrollTo?.({ top: 0 });
+  });
+  window.addEventListener("pagehide", () => {
+    releaseHistoryImageResources();
+    releaseMainImageResource();
+    releaseImageViewerResource();
+  });
   window.addEventListener("keydown", onHistoryKeyboardNavigation);
   el.novelAiBaseImagePreview.addEventListener("click", (event) => {
     if (event.target?.closest?.("[data-base-image-remove]")) {
@@ -3809,7 +4424,7 @@ function bindEvents() {
       if (file) {
         renderBaseImagePreview(await readImageFileAsDataUrl(file, { normalizeForNovelAi: true }));
         renderCostPreview();
-        saveSettingsDraft();
+        saveSettingsDraft({ includeReferenceImages: true });
       }
     } catch (error) {
       showToast(error.message || "Image2Image 讀取失敗", "error");
@@ -3949,8 +4564,12 @@ function bindEvents() {
       const { x, y } = xyFromPositionCell(Number(button.dataset.row), Number(button.dataset.col));
       card.querySelector('[data-novelai-character-field="x"]').value = x;
       card.querySelector('[data-novelai-character-field="y"]').value = y;
-      card.querySelector(".nai-position-button").textContent = `位置 ${positionLabel(x, y)}`;
-      card.querySelectorAll(".nai-position-grid button").forEach((item) => item.classList.toggle("active", item === button));
+      card.querySelector(".nai-position-button").textContent = `位置：${positionLabel(x, y)}`;
+      card.querySelectorAll(".nai-position-grid button").forEach((item) => {
+        const active = item === button;
+        item.classList.toggle("active", active);
+        item.textContent = active ? "●" : "";
+      });
       card.querySelector(".nai-position-grid").hidden = true;
     }
     novelAiCharactersDraft = collectCharacters();
@@ -3974,15 +4593,15 @@ function bindEvents() {
   });
   el.novelAiDownloadDialog?.addEventListener("click", async (event) => {
     const button = event.target?.closest?.("[data-download-mode]");
-    if (!button) {
-      return;
+    if (button) {
+      await handleDownloadChoice(button.dataset.downloadMode);
     }
-    await handleDownloadChoice(button.dataset.downloadMode || "cancel");
   });
   bindDialogBackdropClose(el.novelAiDropChoiceDialog, { close: closeDropChoiceDialog });
   bindDialogBackdropClose(el.novelAiContentDialog, { close: closeImageContentDialog });
   bindDialogBackdropClose(el.novelAiDownloadDialog, { close: closeDownloadDialog });
   bindDialogBackdropClose(el.novelAiImageViewerDialog, { close: closeImageViewerDialog });
+  el.novelAiImageViewerDialog?.addEventListener("close", releaseImageViewerResource);
   if (el.novelAiImageViewerStage) {
     el.novelAiImageViewerStage.addEventListener("wheel", onImageViewerWheel, { passive: false });
     el.novelAiImageViewerStage.addEventListener("pointerdown", onImageViewerPointerDown);
@@ -4056,9 +4675,32 @@ async function boot() {
   fillSelect(el.novelAiNoiseSchedule, NOVELAI_NOISE_SCHEDULE_OPTIONS, "karras");
   const draftSettings = loadSettingsDraft();
   const hasDraft = hasSettingsDraft(draftSettings);
+  let referenceDraft = null;
+  if (hasDraft) {
+    try {
+      referenceDraft = await loadReferenceImageDraft();
+    } catch (error) {
+      console.warn("NovelAI 參考圖片草稿讀取失敗。", error);
+    }
+  }
   const defaultPayload = hasDraft ? { settings: {} } : await loadNovelAiDefaults();
   const defaultSettings = !hasDraft ? (defaultPayload.settings || {}) : {};
-  const initialSettings = hasDraft ? draftSettings : defaultSettings;
+  const initialSettings = hasDraft && referenceDraft
+    ? {
+      ...draftSettings,
+      baseImage: referenceDraft.baseImage || "",
+      vibeTransfer: {
+        ...(draftSettings.vibeTransfer || {}),
+        images: referenceDraft.vibeTransfer?.images || []
+      },
+      preciseReference: {
+        ...(draftSettings.preciseReference || {}),
+        images: referenceDraft.preciseReference?.images || []
+      }
+    }
+    : hasDraft
+      ? draftSettings
+      : defaultSettings;
   if (hasDraft) {
     novelAiRandomPromptSnippets = loadRandomPromptSnippets();
     novelAiFixedPromptSnippets = loadFixedPromptSnippets(novelAiRandomPromptSnippets);
@@ -4069,16 +4711,18 @@ async function boot() {
   }
   setFormSettings(initialSettings, {
     save: false,
-    clearBaseImage: true,
+    includeReferenceImages: hasDraft,
+    includeBaseImage: hasDraft,
+    clearBaseImage: !hasDraft || !initialSettings.baseImage,
     replaceFixedPromptSnippets: !hasDraft,
     replaceRandomPromptSnippets: !hasDraft
   });
   renderFixedPromptSnippets(novelAiFixedPromptSnippets);
   renderRandomPromptSnippets(novelAiRandomPromptSnippets);
   renderMainImage(null);
-  initializeTokenForm();
   bindEvents();
-  await Promise.allSettled([refreshStatus(), renderHistory()]);
+  initializeTokenForm();
+  await renderHistory();
 }
 
 boot();
