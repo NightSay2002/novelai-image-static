@@ -46,3 +46,5 @@ http://localhost:8080/
 - `下載預設` exports a defaults JSON file.
 - `注入預設` imports a defaults JSON file, saves it to this browser, and applies it.
 - Image downloads can be saved with prompt metadata or as a pure image.
+- Metadata import supports PNG text chunks and NovelAI Alpha/RGB stealth metadata.
+- Pure-image downloads remove PNG text chunks and NovelAI Alpha/RGB stealth metadata.
