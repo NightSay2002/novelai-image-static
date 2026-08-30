@@ -38,7 +38,7 @@ http://localhost:8080/
 
 - Settings draft, prompt snippets, and local defaults are stored in `localStorage`.
 - Generated image history is stored in IndexedDB.
-- History uses paged thumbnails and Blob storage, with clear, favorite, and unfavorite actions.
+- History uses paged thumbnails and Blob storage, with clear, favorite, and unfavorite actions. Generation and favorite changes preserve the current library tab and page, while the Up/Down arrow keys continue across page boundaries.
 - Image2Image, Vibe Transfer, and Precise Reference drafts survive page reloads.
 - Bundled defaults are loaded from `defaults/novelai-defaults.json`.
 - `保存預設` saves the current defaults to this browser.
