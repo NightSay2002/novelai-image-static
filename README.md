@@ -37,6 +37,9 @@ http://localhost:8080/
 ## Local Data
 
 - Settings draft, prompt snippets, and local defaults are stored in `localStorage`.
+- Random Prompt rules named `畫師抽取` or `画师抽取` normalize artists on paste, edit completion, and load: remove bracket wrappers and repeated artist prefixes, convert spaces to underscores, preserve underscores and parentheses, lowercase names, and split/deduplicate entries into lines. For example, `[artist:kedama milk][artist:ask(askzy)]` becomes `artist:kedama_milk` and `artist:ask(askzy)` on separate lines. Other rules keep their existing behavior.
+- Typing the first letter on a new artist line adds `artist:` without moving the caret away from the name. Bare names and leading colons are accepted (`:kazutake_hazano` becomes `artist:kazutake_hazano`). Blank lines and temporary duplicates remain editable until completion; deletion, undo and IME composition are left uninterrupted.
+- Artist extraction also removes pasted numeric weights: both `0.9::kazutake_hazano::` and `0.9::artist:kazutake_hazano::` become `artist:kazutake_hazano`. The rule's own random weight settings still apply during generation.
 - Generated image history is stored in IndexedDB.
 - History uses paged thumbnails and Blob storage, with clear, favorite, and unfavorite actions. Generation and favorite changes preserve the current library tab and page, while the Up/Down arrow keys continue across page boundaries.
 - Image2Image, Vibe Transfer, and Precise Reference drafts survive page reloads.
@@ -48,3 +51,10 @@ http://localhost:8080/
 - Image downloads can be saved with prompt metadata or as a pure image.
 - Metadata import supports PNG text chunks and NovelAI Alpha/RGB stealth metadata.
 - Pure-image downloads remove PNG text chunks and NovelAI Alpha/RGB stealth metadata.
+
+## Checks
+
+```bash
+node --check novelai.js
+node --test test/novelai-artist-prompt.test.js
+```
