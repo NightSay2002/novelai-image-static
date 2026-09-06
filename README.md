@@ -2,6 +2,8 @@
 
 Pure static NovelAI image generation page with a responsive generation control bar.
 
+The page loads a versioned script URL so reopening it after an update picks up the current editor behavior without clearing local settings or images.
+
 Supports NovelAI Diffusion V5 Full / Curated and the existing V4.5, V4, and V3 models. V5 uses `params_version: 4` with the Karras noise schedule; Variety+ is disabled, while Vibe Transfer and Precise Reference are hidden until NovelAI adds support.
 
 Live site:
