@@ -53,10 +53,11 @@ http://localhost:8080/
 - Image downloads can be saved with prompt metadata or as a pure image.
 - Metadata import supports PNG text chunks and NovelAI Alpha/RGB stealth metadata.
 - Pure-image downloads remove PNG text chunks and NovelAI Alpha/RGB stealth metadata.
+- External PNG/JPEG/WebP/GIF files can be selected or dropped, cleaned locally, and downloaded as a new static `-clean.png`. Re-encoding removes source EXIF/XMP/text metadata and known NovelAI Alpha/RGB stealth metadata without uploading or saving to history. Animated files export only one frame. Limit: 50 MB and 40 million pixels per image; unsupported browsers fail without downloading the original.
 
 ## Checks
 
 ```bash
 node --check novelai.js
-node --test test/novelai-artist-prompt.test.js
+node --test
 ```
