@@ -3,110 +3,106 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NovelAI Image Generator</title>
-    <link rel="icon" type="image/png" href="./assets/img/icon.png" />
-    <link rel="apple-touch-icon" href="./assets/img/icon.png" />
-    <link rel="stylesheet" href="./styles.css?v=20260821-nai-v5-ui1" />
+    <meta name="theme-color" content="#100d10" />
+    <title>NovelAI · Image Studio</title>
+    <link rel="icon" href="./assets/mark.svg" />
+    <link rel="stylesheet" href="./styles.css?v=20261219d" />
   </head>
-  <body class="novelai-bright-body">
-    <main class="nai-bright-shell">
-      <aside class="nai-left-panel" aria-label="NovelAI 設定">
-        <header class="nai-panel-header">
-          <div>
-            <h1>NAI跑圖 <span class="nai-title-ciallo">Ciallo～(∠・ω&lt; )⌒☆</span></h1>
-            <h2 class="nai-credit-line">
-              <span>功能從 <a href="https://github.com/NightSay2002/time_tavern" target="_blank" rel="noopener noreferrer">『時分居酒屋』</a> 拆出</span>
-              <span>作者 <a href="https://github.com/NightSay2002" target="_blank" rel="noopener noreferrer">NightSay2002</a></span>
-            </h2>
-            <p id="novelAiStatus">Token: 未設定</p>
-          </div>
-          <button id="novelAiRefreshStatusBtn" type="button" class="nai-icon-button" title="檢查 Token">↻</button>
-        </header>
-
-        <form id="novelAiForm" class="nai-settings-form">
-          <div class="nai-control-scroll">
-            <section class="nai-card nai-token-card">
-              <div class="nai-card-title">
-                <strong>NovelAI API Token</strong>
-                <span>使用自己的 Persistent API Token</span>
+  <body>
+    <header class="topbar">
+      <h1><img src="./assets/mark.svg" alt="" />NovelAI <span>Image Studio</span></h1>
+      <div class="crest" aria-hidden="true"></div>
+      <nav aria-label="工作室工具">
+        <button data-open="weightsDialog" title="Random Prompt 權重管理"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#chart"/></svg><span>權重管理</span></button>
+        <button data-open="toolsDialog" title="預設與匯入"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#folder"/></svg><span>預設與匯入</span></button>
+        <button data-open="tokenDialog" class="token-btn" title="設定 API Token"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#key"/></svg><span id="novelAiStatus">Token 未設定</span></button>
+      </nav>
+    </header>
+    <main>
+      <form id="novelAiForm">
+        <aside class="sidebar" id="studioSidebar" aria-label="提示詞與生成設定">
+          <div class="scroll">
+            <div class="section-title prompt-title">
+              <h2><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#pen"/></svg>提示詞</h2>
+              <button type="button" class="text-btn" id="previewPrompt"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#eye"/></svg>預覽展開</button>
+              <button type="button" id="closeSidebar" aria-controls="studioSidebar" aria-label="收合提示詞與生成設定"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow"/></svg>收合</button>
+            </div>
+            <section class="block prompt-block">
+              <div class="tabs prompt-tabs">
+                <button type="button" id="positiveTab" aria-pressed="true">Base Prompt</button>
+                <button type="button" id="negativeTab" aria-pressed="false">負面提示詞</button>
               </div>
-              <label>Token
-                <input id="novelAiApiToken" type="password" autocomplete="off" spellcheck="false" placeholder="Bearer token 不需要加 Bearer" />
-              </label>
-              <div class="nai-token-actions">
-                <label class="nai-switch nai-switch-field">
-                  <input id="novelAiRememberToken" type="checkbox" />
-                  記住 Token
-                </label>
-                <button id="novelAiClearTokenBtn" type="button" class="muted">清除</button>
+              <div id="positivePanel">
+                <textarea aria-label="Base Prompt" id="novelAiPrompt" rows="5" spellcheck="false" placeholder="輸入標籤或描述你想要的畫面…"></textarea>
+                <div id="v5Options" class="prompt-options">
+                  <label class="transparent-option" title="透明背景"><input id="novelAiTransparent" type="checkbox" />Transparent BG</label>
+                  <label class="preset-option" title="品質標籤">Quality Tags
+                    <select id="novelAiQuality" aria-label="Quality Tags 品質標籤">
+                      <option value="standard">Standard</option>
+                      <option value="light">Light</option>
+                      <option value="none">None</option>
+                    </select>
+                  </label>
+                </div>
               </div>
-              <p class="nai-card-hint">未勾選時只保存到目前分頁；勾選後會保存到這個瀏覽器。</p>
+              <div id="negativePanel" hidden>
+                <textarea aria-label="Undesired Content" id="novelAiNegativePrompt" rows="5" spellcheck="false" placeholder="輸入想排除的內容…"></textarea>
+                <div id="ucOptions" class="prompt-options">
+                  <label class="preset-option" title="負面提示詞預設">UC Preset
+                    <select id="novelAiUC" aria-label="UC Preset 負面預設">
+                      <option value="heavy">Heavy</option>
+                      <option value="light">Light</option>
+                      <option value="furryFocus">Furry Focus</option>
+                      <option value="humanFocus">Human Focus</option>
+                      <option value="none" selected>None</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
             </section>
-
-            <section class="nai-card">
-              <div class="nai-card-title">
-                <strong>模型</strong>
-                <span id="novelAiModelDescription">Our newest and best model.</span>
+            <details id="randomEditor" class="block fold random-section">
+              <summary><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#shuffle"/></svg>Random Prompt <span class="badge" id="randomCount"></span></summary>
+              <div class="section-title">
+                <span>點選名稱插入提示詞</span>
+                <button type="button" id="novelAiAddRandomPromptBtn" class="text-btn"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#plus"/></svg>新增</button>
               </div>
-              <select id="novelAiModel"></select>
+              <div id="novelAiRandomPromptList"></div>
+              <div class="preference">
+                <label for="preferLiked">優先抽喜歡的項目</label>
+                <input id="preferLiked" type="range" min="0" max="60" step="5" value="20" />
+                <output id="likedPercent" for="preferLiked">20%</output>
+                <p class="hint">每次有此機率先抽 1 個正分項目，其餘按權重抽選。</p>
+              </div>
+              <button type="button" id="bundleArtists" class="text-btn" hidden>合併內建畫師清單</button>
+            </details>
+            <details class="block fold">
+              <summary><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#bookmark"/></svg>Fixed Prompt <span id="fixedCount" class="badge"></span></summary>
+              <div class="section-title"><span>點選片段名稱插入提示詞</span>
+                <button id="novelAiAddFixedPromptBtn" type="button" class="text-btn"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#plus"/></svg>新增</button></div>
+              <div id="novelAiFixedPromptList"></div>
+            </details>
+            <details class="block fold">
+              <summary><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#user"/></svg>角色提示詞 <span id="characterCount" class="badge"></span></summary>
+              <div class="section-title">
+                <label class="nai-switch"><input id="novelAiAutoCharacterPosition" type="checkbox" checked />自動安排位置</label>
+                <button id="novelAiAddCharacterBtn" type="button" class="text-btn"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#plus"/></svg>新增</button>
+              </div>
+              <div id="novelAiCharacterList"></div>
+            </details>
+            <section id="novelAiPreciseCard" class="block">
+              <div class="section-title"><h2><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg>精準參考</h2>
+                <button type="button" id="addPrecise" class="text-btn"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#plus"/></svg>加入</button>
+              </div>
+              <input type="file" id="preciseFiles" accept="image/*" multiple hidden />
+              <p class="hint" id="novelAiPreciseHint"></p>
+              <div id="novelAiPreciseList"></div>
             </section>
-
-            <section class="nai-card">
-              <div class="nai-card-title">
-                <strong>Base Prompt</strong>
-              </div>
-              <textarea id="novelAiPrompt" rows="8" placeholder="1girl, masterpiece, best quality"></textarea>
+            <section id="novelAiVibeCard" class="block">
+              <h2>Vibe Transfer</h2><p id="novelAiVibeHint" class="hint">拖入圖片後選擇 Vibe Transfer。</p>
+              <div id="novelAiVibeList"></div>
             </section>
-
-            <section class="nai-card">
-              <div class="nai-card-title nai-title-row">
-                <strong>Fixed Prompt</strong>
-                <button id="novelAiAddFixedPromptBtn" type="button" class="secondary">新增</button>
-              </div>
-              <p class="nai-card-hint">常用服裝、姿勢、場景 prompt；點擊名字會插入 ||名字||，Generate 時才展開。</p>
-              <div id="novelAiFixedPromptList" class="nai-fixed-prompt-list"></div>
-            </section>
-
-            <section class="nai-card">
-              <div class="nai-card-title nai-title-row">
-                <strong>Random Prompt</strong>
-                <button id="novelAiAddRandomPromptBtn" type="button" class="secondary">新增</button>
-              </div>
-              <p class="nai-card-hint">點擊名字會插入 ||名字||；Generate 時才會抽選並展開。</p>
-              <div id="novelAiRandomPromptList" class="nai-random-prompt-list"></div>
-            </section>
-
-            <section class="nai-card">
-              <div class="nai-card-title">
-                <strong>Undesired Content</strong>
-              </div>
-              <textarea id="novelAiNegativePrompt" rows="6" placeholder="lowres, bad anatomy, worst quality"></textarea>
-            </section>
-
-            <section class="nai-card">
-              <div class="nai-card-title nai-title-row">
-                <strong>Character Prompts</strong>
-                <button id="novelAiAddCharacterBtn" type="button" class="secondary">新增</button>
-              </div>
-              <label class="nai-switch nai-switch-field nai-character-position-global">
-                <input id="novelAiAutoCharacterPosition" type="checkbox" checked /> AI 自動安排角色位置
-              </label>
-              <div id="novelAiCharacterList" class="nai-character-list"></div>
-            </section>
-
-            <section id="novelAiVibeCard" class="nai-card">
-              <div class="nai-card-title">
-                <strong>Vibe Transfer</strong>
-              </div>
-              <p id="novelAiVibeHint" class="nai-card-hint">拖入圖片後選擇 Vibe Transfer。每張圖片都有獨立設定。</p>
-              <div id="novelAiVibeList" class="nai-reference-list"></div>
-            </section>
-
-            <section class="nai-card">
-              <div class="nai-card-title">
-                <strong>Image2Image</strong>
-                <button id="novelAiClearBaseImageBtn" type="button" class="muted">清除</button>
-              </div>
+            <details class="block fold" id="img2img">
+              <summary><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#image"/></svg>Image2Image</summary>
               <input id="novelAiBaseImageFile" type="file" accept="image/*" class="hidden" />
               <input id="novelAiBaseImage" type="hidden" />
               <div id="novelAiBaseImagePreview" class="nai-image-drop-card" role="button" tabindex="0">點擊選擇圖片，或直接拖到頁面任何位置</div>
@@ -120,56 +116,164 @@
                 <input id="novelAiNoise" type="range" min="0" max="1" step="0.01" value="0" />
                 <b data-range-value-for="novelAiNoise">0.00</b>
               </label>
-            </section>
-
-            <section id="novelAiPreciseCard" class="nai-card">
-              <div class="nai-card-title">
-                <strong>Precise Reference</strong>
-              </div>
-              <p id="novelAiPreciseHint" class="nai-card-hint">拖入圖片後選擇 Precise Reference。每張圖片都有獨立設定。</p>
-              <div id="novelAiPreciseList" class="nai-reference-list"></div>
-            </section>
-
-            <section class="nai-card">
-              <div class="nai-card-title">
-                <strong>Image Settings</strong>
-              </div>
-              <label>尺寸
-                <select id="novelAiSizePreset">
-                  <option value="portrait">Normal Portrait 832x1216</option>
-                  <option value="landscape">Normal Landscape 1216x832</option>
-                  <option value="custom">Custom</option>
-                </select>
-              </label>
-              <div class="nai-size-custom">
-                <label>寬<input id="novelAiWidth" type="number" min="64" max="2048" step="64" value="832" /></label>
-                <label>高<input id="novelAiHeight" type="number" min="64" max="2048" step="64" value="1216" /></label>
-              </div>
-              <input id="novelAiSamples" type="hidden" value="1" />
-            </section>
-
-            <details class="nai-card nai-ai-settings">
-              <summary>
-                <strong>AI Settings</strong>
-                <span><b>Steps</b><b>Guidance</b><b>Variety+</b><b>Seed</b><b>Sampler</b></span>
-                <span><em id="novelAiStepsSummary">28</em><em id="novelAiGuidanceSummary">6</em><em id="novelAiVarietySummary">On</em><em id="novelAiSeedSummary">N/A</em><em id="novelAiSamplerSummary">Euler Ancestral</em></span>
-              </summary>
-              <div class="nai-field-grid">
-                <label>Steps<input id="novelAiSteps" type="number" min="1" max="50" step="1" value="28" /></label>
-                <label>Prompt Guidance<input id="novelAiScale" type="number" min="0" max="20" step="0.1" value="6" /></label>
-                <label id="novelAiVarietyField" class="nai-switch nai-switch-field"><input id="novelAiVarietyPlus" type="checkbox" checked /> Variety+</label>
-                <label>Seed<input id="novelAiSeed" type="number" min="-1" step="1" placeholder="N/A" /></label>
-                <label>Sampler<select id="novelAiSampler"></select></label>
-                <label>Prompt Guidance Rescale<input id="novelAiCfgRescale" type="number" min="0" max="1" step="0.01" value="0" /></label>
-                <label id="novelAiNoiseScheduleField">Noise Schedule<select id="novelAiNoiseSchedule"></select></label>
-              </div>
+              <button id="novelAiClearBaseImageBtn" type="button" class="muted">清除底圖</button>
             </details>
-
-            <section class="nai-card nai-metadata-card">
-              <div class="nai-card-title">
-                <strong>匯入設定</strong>
+          </div>
+          <details class="generation-drawer" id="generationSettings">
+            <summary aria-label="生成設定" title="生成設定">
+              <span class="generation-summary">
+                <span>Steps<b id="summarySteps"></b></span>
+                <span>Guidance<b id="summaryScale"></b></span>
+                <span>Seed<b id="summarySeed"><span id="seedRandomIcon" role="img" aria-label="隨機種子" title="隨機種子"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-6C12 8 8 5 2 5c0 6 3.5 9 10 9Zm0 3c0-6 3-9 10-9 0 6-4 9-10 9Z"/></svg></span><span id="seedNumber"></span></b></span>
+                <span>Sampler<b id="summarySampler"></b></span>
+                <span class="cfg-summary">CFG Rescale<b id="summaryRescale"></b></span>
+              </span>
+              <span class="settings-title"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#tune"/></svg>生成設定</span>
+            </summary>
+            <div class="settings-actions">
+              <button type="button" class="text-btn" id="jumpReference" title="精準參考" aria-label="精準參考"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg><span id="referenceCount">精準參考</span></button>
+              <button type="button" id="resetParameters" class="icon-btn" title="重設步數、引導強度、種子碼、採樣器與 CFG Rescale" aria-label="重設五項生成參數"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#refresh"/></svg></button>
+            </div>
+            <div class="settings">
+              <div class="slide"><label for="novelAiSteps">步數 <small>Steps</small></label><input id="novelAiSteps" type="number" min="1" max="50" value="23" />
+                <input type="range" min="1" max="50" aria-label="調整步數" data-linked="novelAiSteps" /></div>
+              <div class="slide"><label for="novelAiScale">引導強度 <small>Prompt Guidance</small></label><input id="novelAiScale" type="number" min="0" max="10" step="0.1" value="7" />
+                <input type="range" min="0" max="10" step="0.1" aria-label="調整引導強度" data-linked="novelAiScale" /></div>
+              <div class="parameter-pair">
+                <div class="seed-field">
+                  <label for="novelAiSeed">種子碼 <small>Seed</small></label>
+                  <div class="row seed">
+                    <input id="novelAiSeed" type="number" min="-1" max="4294967295" step="1" placeholder="隨機" />
+                    <button type="button" id="randomSeed" title="回到隨機種子" aria-label="回到隨機種子"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-6C12 8 8 5 2 5c0 6 3.5 9 10 9Zm0 3c0-6 3-9 10-9 0 6-4 9-10 9Z"/></svg></button>
+                  </div>
+                </div>
+                <label><span>採樣器 <small>Sampler</small></span><select id="novelAiSampler"></select></label>
               </div>
-              <input id="novelAiMetadataFile" type="file" accept="image/*" class="hidden" />
+              <div class="model-pair">
+                <label class="model-field">模型<select id="novelAiModel" aria-describedby="novelAiModelDescription"></select></label>
+                <span id="novelAiModelDescription" hidden></span>
+                <div id="effortControl" class="row">
+                  <span>Effort</span>
+                  <input type="hidden" id="novelAiEffort" value="high" />
+                  <div class="segments"><button type="button" data-effort="medium">Medium</button><button type="button" data-effort="high">High</button></div>
+                </div>
+              </div>
+              <p class="hint" id="mediumHint" hidden>Medium 固定使用 14 步、Euler Ancestral 及 Heavy 負面預設。自訂負面詞暫停使用。</p>
+              <div class="size-group">
+                <span class="size-label">圖片尺寸</span>
+                <select id="novelAiSizePreset" hidden><option value="portrait">直向</option><option value="landscape">橫向</option><option value="square">方形</option><option value="custom">自訂</option></select>
+                <div class="segments">
+                  <button type="button" data-size="portrait" title="直向" aria-label="直向"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#portrait"/></svg></button>
+                  <button type="button" data-size="landscape" title="橫向" aria-label="橫向"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#landscape"/></svg></button>
+                  <button type="button" data-size="square" title="方形" aria-label="方形"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#square"/></svg></button>
+                </div>
+                <div class="dimensions">
+                  <label>寬<input id="novelAiWidth" type="number" min="64" max="2048" step="64" value="832" /></label>
+                  <button id="swapSize" type="button" class="icon-btn" aria-label="交換寬高"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#swap"/></svg></button>
+                  <label>高<input id="novelAiHeight" type="number" min="64" max="2048" step="64" value="1216" /></label>
+                </div>
+              </div>
+              <details id="advancedSettings" class="advanced">
+                <summary>進階設定</summary>
+                <label id="novelAiVarietyField" class="nai-switch"><input id="novelAiVarietyPlus" type="checkbox" checked />Variety+</label>
+                <label>CFG Rescale<input id="novelAiCfgRescale" type="number" min="0" max="1" step="0.01" value="0" /></label>
+                <label id="novelAiNoiseScheduleField">Noise Schedule<select id="novelAiNoiseSchedule"></select></label>
+              </details>
+            </div>
+          </details>
+          <footer class="generate-bar">
+            <div class="row batch">
+              <label>連續生成<input id="novelAiLoopCount" type="number" min="0" max="9999" step="1" value="1" title="0 表示一直生成，直到手動停止" />張</label>
+              <button id="novelAiLoopGenerateBtn" type="button"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#loop"/></svg><span id="novelAiLoopGenerateLabel">開始</span></button>
+            </div>
+            <button id="novelAiGenerateBtn" type="submit"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#star"/></svg><span id="novelAiGenerateLabel">生成圖片</span><span id="novelAiStageSize"></span></button>
+            <span id="novelAiCostPreview" hidden></span>
+          </footer>
+        </aside>
+        <div id="sidebarBackdrop" hidden></div>
+        <section class="stage" aria-label="圖片預覽">
+          <header class="stage-bar">
+            <div class="stage-heading">
+              <button type="button" id="sidebarToggle" aria-expanded="true" aria-controls="studioSidebar">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16m6-11-3 3 3 3"/></svg>
+                <span>提示詞與設定</span>
+              </button>
+              <h2><span class="stage-title">圖片預覽</span><span id="progressLabel" role="status" hidden></span></h2>
+            </div>
+            <div class="row">
+              <button type="button" class="primary" id="quickGenerate"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#star"/></svg><span>生成圖片</span></button>
+              <div id="previewControls" class="row" hidden>
+                <button type="button" class="icon-btn" id="zoomOut" aria-label="縮小"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#minus"/></svg></button>
+                <button type="button" class="zoom" id="zoomLevel" title="符合畫布">100%</button>
+                <button type="button" class="icon-btn" id="zoomIn" aria-label="放大"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#plus"/></svg></button>
+                <button type="button" class="icon-btn" id="fullPreview" title="放大檢視" aria-label="放大檢視"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#expand"/></svg></button>
+              </div>
+            </div>
+          </header>
+          <div id="novelAiOutputGrid" class="nai-main-output"></div>
+          <div class="image-tools" id="imageTools" hidden>
+            <div id="rating" class="row">
+              <button type="button" id="likeImage" aria-pressed="false" disabled><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#thumb"/></svg>喜歡</button>
+              <button type="button" id="dislikeImage" aria-pressed="false" disabled><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#thumb"/></svg>不喜歡</button>
+            </div>
+            <div id="imageActions" class="row"></div>
+          </div>
+          <aside class="nai-history-panel" aria-label="圖片庫">
+            <header>
+              <div class="tabs" role="tablist">
+                <button id="novelAiHistoryTabBtn" type="button" role="tab" aria-controls="novelAiHistoryGrid" aria-selected="true"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#history"/></svg>歷史</button>
+                <button id="novelAiFavoritesTabBtn" type="button" role="tab" aria-controls="novelAiHistoryGrid" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#heart"/></svg>收藏</button>
+              </div>
+              <div class="row">
+                <button id="novelAiHistoryPrevBtn" type="button" class="icon-btn back" aria-label="上一頁"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow"/></svg></button>
+                <span id="novelAiHistoryPageInfo">0 張</span>
+                <button id="novelAiHistoryNextBtn" type="button" class="icon-btn" aria-label="下一頁"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow"/></svg></button>
+                <button id="novelAiRefreshAlbumBtn" type="button" class="icon-btn" title="重新整理" aria-label="重新整理"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#refresh"/></svg></button>
+                <button id="novelAiClearHistoryBtn" type="button" class="icon-btn" title="清空歷史" aria-label="清空歷史" disabled><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#trash"/></svg></button>
+              </div>
+            </header>
+            <div id="novelAiHistoryGrid" role="tabpanel" aria-labelledby="novelAiHistoryTabBtn"></div>
+          </aside>
+        </section>
+      </form>
+    </main>
+    <dialog id="weightsDialog">
+      <header><h2><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#chart"/></svg>Random Prompt 權重管理</h2><button type="button" class="icon-btn" data-close aria-label="關閉"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#close"/></svg></button></header>
+      <p class="hint">每張圖獨立抽選。喜歡加分，不喜歡扣分，同方向的影響逐次遞減。20% 機會從全清單等機率抽選。抽選權重是相對倍率。</p>
+      <div class="weight-filters">
+        <select id="weightRule" aria-label="選擇規則"></select>
+        <input type="search" id="weightSearch" placeholder="搜尋項目…" aria-label="搜尋項目" />
+        <select id="weightSort" aria-label="排序"><option value="high">權重由高到低</option><option value="low">權重由低到高</option><option value="votes">評分次數</option><option value="original">清單順序</option></select>
+      </div>
+      <div class="weight-table"><table>
+        <thead><tr><th>抽選項目</th><th>喜歡</th><th>不喜歡</th><th>偏好分</th><th>基礎倍率</th><th>抽選權重</th></tr></thead>
+        <tbody id="weightRows"></tbody>
+      </table></div>
+      <div class="row pages"><span id="weightInfo"></span>
+        <button id="weightPrev" class="icon-btn back" aria-label="前一頁"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow"/></svg></button>
+        <span id="weightPage"></span><button id="weightNext" class="icon-btn" aria-label="下一頁"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow"/></svg></button>
+      </div>
+      <p id="weightStatus" class="hint" role="status">評分自動儲存在此瀏覽器。刪除圖片、清空歷史都會保留權重。倍率可設 0.25 至 4。</p>
+      <footer class="row">
+        <button id="resetWeights" class="nai-danger-button">全部重置</button>
+        <input type="file" id="weightBackup" accept=".json,application/json" hidden />
+        <button id="importWeights">匯入</button><button id="exportWeights">匯出 JSON</button>
+        <button id="saveWeights" class="primary">儲存調整</button>
+      </footer>
+    </dialog>
+    <dialog id="tokenDialog">
+      <header><h2><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#key"/></svg>NovelAI API Token</h2><button type="button" class="icon-btn" data-close aria-label="關閉"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#close"/></svg></button></header>
+      <label>Persistent API Token
+        <input id="novelAiApiToken" type="password" autocomplete="off" spellcheck="false" placeholder="貼上 Token，可省略 Bearer" />
+      </label>
+      <label class="nai-switch"><input id="novelAiRememberToken" type="checkbox" />記住 Token</label>
+      <p class="hint">預設只在這個分頁保存。勾選後會儲存在此瀏覽器，請勿在共用電腦啟用。</p>
+      <footer class="row"><button id="novelAiClearTokenBtn">清除</button><button id="novelAiRefreshStatusBtn" class="primary" data-close>完成</button></footer>
+    </dialog>
+    <dialog id="toolsDialog">
+      <header><h2><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#folder"/></svg>預設與匯入</h2><button type="button" class="icon-btn" data-close aria-label="關閉"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#close"/></svg></button></header>
+      <div class="tools-grid">
+        <input id="novelAiMetadataFile" type="file" accept="image/*" class="hidden" />
               <input id="novelAiDefaultsFile" type="file" accept="application/json,.json" class="hidden" />
               <button id="novelAiImportMetadataBtn" type="button" class="secondary">選擇圖片讀取 metadata</button>
               <input id="novelAiCleanExternalImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
@@ -179,56 +283,9 @@
               <button id="novelAiDownloadDefaultsBtn" type="button" class="secondary">下載預設</button>
               <button id="novelAiInjectDefaultsBtn" type="button" class="secondary">注入預設</button>
               <p id="novelAiMetadataStatus" class="nai-card-hint">預設會保存到使用者自己的瀏覽器本地；也可以直接把圖片拖進頁面，再選擇「匯入設定」。</p>
-            </section>
-          </div>
-
-          <footer class="nai-generate-bar">
-            <div class="nai-generate-size">
-              <span id="novelAiStageSize">832 × 1216</span>
-            </div>
-            <div class="nai-generate-actions">
-              <strong id="novelAiCostPreview" class="hidden" aria-hidden="true"></strong>
-              <label class="nai-loop-count-label">
-                <span>生成數量</span>
-                <input id="novelAiLoopCount" type="number" min="0" step="1" value="1" title="0 代表一直生成，直到停止。" />
-              </label>
-              <button id="novelAiLoopGenerateBtn" type="button"><span id="novelAiLoopGenerateLabel">Loop Generate</span></button>
-              <button id="novelAiGenerateBtn" type="submit"><span id="novelAiGenerateLabel">Generate</span></button>
-            </div>
-          </footer>
-        </form>
-      </aside>
-
-      <section class="nai-preview-panel" aria-label="生成圖片預覽">
-        <header>
-          <div>
-            <h2>生成圖片</h2>
-          <p>拖入圖片可選擇用途；右側圖片庫可切換預覽。</p>
-          </div>
-        </header>
-        <div id="novelAiOutputGrid" class="nai-main-output"></div>
-      </section>
-
-      <aside class="nai-history-panel" aria-label="圖片庫">
-        <header>
-          <div class="nai-library-tabs" role="tablist" aria-label="圖片來源">
-            <button id="novelAiHistoryTabBtn" type="button" role="tab" aria-controls="novelAiHistoryGrid" aria-selected="true">歷史</button>
-            <button id="novelAiFavoritesTabBtn" type="button" role="tab" aria-controls="novelAiHistoryGrid" aria-selected="false">收藏</button>
-          </div>
-          <div class="nai-history-header-actions">
-            <button id="novelAiClearHistoryBtn" type="button" class="nai-history-clear-button" disabled>清空</button>
-            <button id="novelAiRefreshAlbumBtn" type="button" class="nai-icon-button" title="刷新列表" aria-label="刷新列表">↻</button>
-          </div>
-        </header>
-        <div id="novelAiHistoryGrid" class="nai-history-list" role="tabpanel" aria-labelledby="novelAiHistoryTabBtn"></div>
-        <footer class="nai-history-pagination" aria-label="圖片分頁">
-          <button id="novelAiHistoryPrevBtn" type="button" class="nai-icon-button" aria-label="上一頁" title="上一頁">‹</button>
-          <span id="novelAiHistoryPageInfo">0 張</span>
-          <button id="novelAiHistoryNextBtn" type="button" class="nai-icon-button" aria-label="下一頁" title="下一頁">›</button>
-        </footer>
-      </aside>
-    </main>
-
+      </div>
+      <p class="credit">原作 <a href="https://github.com/NightSay2002/novelai-image-static" target="_blank" rel="noopener noreferrer">NightSay2002 <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#external"/></svg></a> · 延伸自 <a href="https://github.com/NightSay2002/time_tavern" target="_blank" rel="noopener noreferrer">時分居酒屋</a></p>
+    </dialog>
     <div id="novelAiDropOverlay" class="nai-drop-overlay" aria-hidden="true">
       <div>放開圖片，然後選擇用途</div>
     </div>
@@ -244,7 +301,7 @@
           <button type="button" data-drop-action="precise">Precise Reference</button>
           <button type="button" data-drop-action="metadata" hidden>匯入設定</button>
           <button type="button" data-drop-action="clean">清除 metadata 並下載</button>
-          <button type="button" class="muted" data-drop-action="cancel">Cancel</button>
+          <button type="button" class="muted" data-drop-action="cancel">取消</button>
         </div>
       </form>
     </dialog>
@@ -252,7 +309,7 @@
     <dialog id="novelAiContentDialog" class="nai-content-dialog">
       <form method="dialog">
         <div class="nai-content-dialog-header">
-          <h3>圖片內容</h3>
+          <h3 id="contentTitle">圖片內容</h3>
           <button type="submit" class="muted">關閉</button>
         </div>
         <textarea id="novelAiContentText" rows="18" readonly></textarea>
@@ -283,7 +340,7 @@
       </form>
     </dialog>
 
-    <div id="toast" class="toast"></div>
-    <script type="module" src="./novelai.js?v=20260911-external-clean"></script>
+    <div id="toast" class="toast" role="status"></div>
+    <script type="module" src="./novelai.js?v=20261219d"></script>
   </body>
 </html>

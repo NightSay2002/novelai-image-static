@@ -2,19 +2,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import { weightedSample } from "../prompt-feedback.js";
 
 const source = fs.readFileSync(new URL("../novelai.js", import.meta.url), "utf8");
 const helpers = [
   "boolSetting", "clampIntegerValue", "clampNumberValue", "trimPromptItemStart",
   "splitPromptLines", "normalizePromptItemList", "isArtistExtractionSnippet",
   "normalizeArtistExtractionName", "normalizeArtistExtractionItems", "normalizeArtistExtractionEditor",
-  "normalizeRandomPromptSnippet", "randomIntInclusive", "shufflePromptItems",
+  "normalizeRandomPromptSnippet", "randomIntInclusive",
   "randomNumberInRange", "randomBiasedNumberInRange", "formatPromptWeight",
   "protectNumericWeightPromptToken", "splitPromptChain",
   "applyRandomPromptWeightToToken", "applyRandomPromptWeight", "cleanExpandedPrompt",
   "expandRandomPromptSnippet"
 ];
-const context = vm.createContext({ updateNovelAiDuplicateWarnings() {} });
+const context = vm.createContext({ updateNovelAiDuplicateWarnings() {}, weightedSample, feedback: { totals: new Map() } });
 for (const name of helpers) {
   const start = source.indexOf(`function ${name}(`);
   const end = source.indexOf("\nfunction ", start + 1);

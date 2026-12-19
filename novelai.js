@@ -1,6 +1,15 @@
+import { weightedSample } from "./prompt-feedback.js?v=1";
+import { createFeedback, FEEDBACK_STORE } from "./feedback-ui.js?v=1";
+import { V5_FULL, V5_MEDIUM, v5Negative, v5UC, v5Quality, v5Prompt, v5References, prepareV5Reference } from "./nai-v5.js?v=2";
 import { gunzipSync, unzipSync } from "./vendor/fflate.module.js";
 
+const byId = id => document.getElementById(id);
 const el = {
+  effort: byId("novelAiEffort"),
+  preferLiked: byId("preferLiked"),
+  transparent: byId("novelAiTransparent"),
+  quality: byId("novelAiQuality"),
+  uc: byId("novelAiUC"),
   novelAiForm: document.getElementById("novelAiForm"),
   novelAiStatus: document.getElementById("novelAiStatus"),
   novelAiRefreshStatusBtn: document.getElementById("novelAiRefreshStatusBtn"),
@@ -22,18 +31,12 @@ const el = {
   novelAiWidth: document.getElementById("novelAiWidth"),
   novelAiHeight: document.getElementById("novelAiHeight"),
   novelAiSteps: document.getElementById("novelAiSteps"),
-  novelAiStepsSummary: document.getElementById("novelAiStepsSummary"),
-  novelAiSamples: document.getElementById("novelAiSamples"),
   novelAiScale: document.getElementById("novelAiScale"),
-  novelAiGuidanceSummary: document.getElementById("novelAiGuidanceSummary"),
   novelAiVarietyPlus: document.getElementById("novelAiVarietyPlus"),
   novelAiVarietyField: document.getElementById("novelAiVarietyField"),
-  novelAiVarietySummary: document.getElementById("novelAiVarietySummary"),
   novelAiCfgRescale: document.getElementById("novelAiCfgRescale"),
   novelAiSeed: document.getElementById("novelAiSeed"),
-  novelAiSeedSummary: document.getElementById("novelAiSeedSummary"),
   novelAiSampler: document.getElementById("novelAiSampler"),
-  novelAiSamplerSummary: document.getElementById("novelAiSamplerSummary"),
   novelAiNoiseSchedule: document.getElementById("novelAiNoiseSchedule"),
   novelAiNoiseScheduleField: document.getElementById("novelAiNoiseScheduleField"),
   novelAiBaseImageFile: document.getElementById("novelAiBaseImageFile"),
@@ -111,7 +114,7 @@ let novelAiRandomPromptSnippets = [];
 let novelAiVibeEncodeCache = new Map();
 let novelAiLoopRunning = false;
 let novelAiLoopStopRequested = false;
-let novelAiLoopDelayTimer = null;
+let finishLoopDelay = null;
 let novelAiImageViewerState = {
   scale: 1,
   x: 0,
@@ -132,7 +135,11 @@ const NOVELAI_TOKEN_SESSION_STORAGE_KEY = "novelai_image_static_api_token_sessio
 const NOVELAI_TOKEN_LOCAL_STORAGE_KEY = "novelai_image_static_api_token";
 const NOVELAI_REMEMBER_TOKEN_STORAGE_KEY = "novelai_image_static_remember_token";
 const NOVELAI_HISTORY_DB_NAME = "novelai_image_static";
-const NOVELAI_DB_VERSION = 3;
+const NOVELAI_DB_VERSION = 4;
+const feedback = createFeedback({
+  openDb: openNovelAiDb, request: idbRequest, done: idbTransactionDone,
+  getRules: collectRandomPromptSnippets, toast: showToast, download: triggerBlobDownload
+});
 const NOVELAI_HISTORY_STORE = "history";
 const NOVELAI_FAVORITES_STORE = "favorites";
 const NOVELAI_REFERENCE_DRAFT_STORE = "referenceDraft";
@@ -161,8 +168,8 @@ const NOVELAI_MODEL_OPTIONS = [
   ["nai-diffusion-furry-3", "NAI Diffusion Furry V3"]
 ];
 const NOVELAI_MODEL_DESCRIPTIONS = {
-  "nai-diffusion-5-full": "最新、最完整的 V5 模型；Vibe、Precise 與 Variety+ 尚未支援。",
-  "nai-diffusion-5-curated": "較乾淨聚焦的 V5 模型；Vibe、Precise 與 Variety+ 尚未支援。",
+  "nai-diffusion-5-full": "支援 Medium、High 和精準參考。",
+  "nai-diffusion-5-curated": "精選版，支援角色、風格和服裝參考。",
   "nai-diffusion-4-5-full": "最新、最完整的 V4.5 模型。",
   "nai-diffusion-4-5-curated": "較乾淨聚焦的 V4.5 模型。",
   "nai-diffusion-4-full": "完整 V4 動漫模型。",
@@ -186,7 +193,8 @@ const NOVELAI_NOISE_SCHEDULE_OPTIONS = [
 ];
 const SIZE_PRESETS = {
   portrait: { width: 832, height: 1216 },
-  landscape: { width: 1216, height: 832 }
+  landscape: { width: 1216, height: 832 },
+  square: { width: 1024, height: 1024 }
 };
 
 function isDialogBackdropPointer(dialog, event) {
@@ -467,6 +475,8 @@ function showToast(message, type = "ok") {
   if (!el.toast) {
     return;
   }
+  const host = document.querySelector("dialog[open]") || document.body;
+  if (host !== el.toast.parentElement) host.appendChild(el.toast);
   el.toast.textContent = message;
   el.toast.className = `toast show${type === "error" ? " error" : ""}`;
   clearTimeout(showToast.timer);
@@ -677,7 +687,7 @@ function buildNovelAiV4Condition(baseCaption = "", characters = [], options = {}
     .filter((character) => character?.enabled !== false)
     .map((character) => {
       const caption = String(options.negative ? character.negativePrompt : character.prompt || "").trim();
-      if (!caption) {
+      if (!caption && !options.keepEmpty) {
         return null;
       }
       return {
@@ -720,21 +730,29 @@ function normalizeNovelAiGenerationRequest(input = {}) {
   const source = input?.settings && typeof input.settings === "object" ? input.settings : input || {};
   const model = String(source.model || "nai-diffusion-4-5-full").trim();
   const isV5 = isNovelAiV5Model(model);
-  const prompt = String(source.prompt || source.input || "").trim();
+  const medium = model === V5_MEDIUM;
+  const rawPrompt = String(source.prompt || source.input || "").trim();
+  const characters = normalizeApiCharacters(source.characters || source.characterPrompts)
+    .filter(c => !isV5 || c.prompt)
+    .map(c => medium ? { ...c, negativePrompt: "" } : c);
+  const prompt = isV5 && rawPrompt ? v5Prompt(rawPrompt, characters, source) : rawPrompt;
   const promptTemplate = String(source.promptTemplate || source.prompt_template || "").trim();
   const fixedPrompt = source.fixedPrompt || source.fixed_prompt || null;
   const fixedPromptSnippets = normalizeFixedPromptSnippets(source.fixedPromptSnippets || source.fixed_prompt_snippets);
   const randomPrompt = source.randomPrompt || source.random_prompt || null;
-  const negativePrompt = String(source.negativePrompt || source.negative_prompt || "").trim();
+  const quality = v5Quality(source);
+  const uc = v5UC(source, medium);
+  const negativePromptTemplate = String(source.negativePromptTemplate ?? source.negativePrompt ?? source.negative_prompt ?? "").trim();
+  const negativePrompt = isV5 ? v5Negative(medium ? "" : negativePromptTemplate, uc) : negativePromptTemplate;
   const width = clampIntegerValue(source.width, 1024, 64, 2048);
   const height = clampIntegerValue(source.height, 1024, 64, 2048);
-  const steps = clampIntegerValue(source.steps, 28, 1, 50);
+  const steps = medium ? 14 : clampIntegerValue(source.steps, isV5 ? 23 : 28, 1, 50);
   const samples = clampIntegerValue(source.samples ?? source.n_samples, 1, 1, 6);
-  const scale = clampNumberValue(source.scale, 5, 0, 20);
+  const scale = clampNumberValue(source.scale, isV5 ? 7 : 5, 0, isV5 ? 10 : 20);
   const varietyPlus = !isV5 && normalizeVarietyPlus(source);
-  const cfgRescale = clampNumberValue(source.cfgRescale ?? source.cfg_rescale, 0, 0, 1);
-  const ucPreset = clampIntegerValue(source.ucPreset, 0, 0, 99);
-  const sampler = String(source.sampler || "k_euler_ancestral").trim();
+  const cfgRescale = medium ? 0 : clampNumberValue(source.cfgRescale ?? source.cfg_rescale, 0, 0, 1);
+  const ucPreset = isV5 ? uc.index : clampIntegerValue(source.ucPreset, 0, 0, 99);
+  const sampler = medium ? "k_euler_ancestral" : String(source.sampler || "k_euler_ancestral").trim();
   const noiseSchedule = isV5 ? "karras" : String(source.noiseSchedule || source.noise_schedule || "karras").trim();
   const imageFormat = String(source.imageFormat || source.image_format || "png").trim() === "webp" ? "webp" : "png";
   const rawSeed = Number(source.seed);
@@ -744,7 +762,6 @@ function normalizeNovelAiGenerationRequest(input = {}) {
   const baseImage = stripDataUrlPrefix(source.baseImage || source.image);
   const strength = clampNumberValue(source.strength, 0.7, 0, 1);
   const noise = clampNumberValue(source.noise, 0, 0, 1);
-  const characters = normalizeApiCharacters(source.characters || source.characterPrompts);
   const characterPositionMode = source.characterPositionMode === "manual" || source.character_position_mode === "manual"
     ? "manual"
     : "auto";
@@ -768,19 +785,20 @@ function normalizeNovelAiGenerationRequest(input = {}) {
   };
   const preciseReference = {
     enabled: preciseSource.enabled !== false,
-    strength: clampNumberValue(preciseSource.strength, 1, -1, 1),
+    strength: clampNumberValue(preciseSource.strength, 1, isV5 ? 0 : -1, isV5 ? 5 : 1),
     fidelity: clampNumberValue(preciseSource.fidelity, 1, -1, 1),
     images: normalizeApiReferenceImages(preciseSource.images || source.preciseImages || source.character_references, {
       strength: preciseSource.strength ?? 1,
       fidelity: preciseSource.fidelity ?? 1,
-      strengthMin: -1,
-      strengthMax: 1,
+      strengthMin: isV5 ? 0 : -1,
+      strengthMax: isV5 ? 5 : 1,
       fidelityMin: -1,
       fidelityMax: 1
     })
   };
   const activeVibeImages = !isV5 && vibeTransfer.enabled ? vibeTransfer.images.filter((item) => item.enabled) : [];
-  const activePreciseImages = !isV5 && preciseReference.enabled ? preciseReference.images.filter((item) => item.enabled) : [];
+  const activePreciseImages = preciseReference.enabled
+    ? preciseReference.images.filter(item => item.enabled && (isV5 || item.referenceType !== "outfit")) : [];
   if (activeVibeImages.length > 0 && activePreciseImages.length > 0) {
     throw new Error("Vibe Transfer 與 Precise Reference 目前不能同時使用。");
   }
@@ -794,7 +812,7 @@ function normalizeNovelAiGenerationRequest(input = {}) {
     n_samples: samples,
     seed,
     ucPreset,
-    qualityToggle: source.qualityToggle !== false,
+    qualityToggle: isV5 ? quality.id !== "none" : source.qualityToggle !== false,
     dynamic_thresholding: Boolean(source.dynamicThresholding || source.dynamic_thresholding),
     sm: Boolean(source.sm),
     sm_dyn: Boolean(source.smDyn || source.sm_dyn),
@@ -809,9 +827,10 @@ function normalizeNovelAiGenerationRequest(input = {}) {
   };
 
   if (isV5) {
-    const ucPresetHints = [2, 3, 2, 4, 0];
-    parameters.tag_hint_qt = parameters.qualityToggle ? 1 : 0;
-    parameters.tag_hint_uc_preset = ucPresetHints[ucPreset] ?? 2;
+    if (medium) delete parameters.cfg_rescale;
+    if (source.transparentBackground) parameters.tag_hint_transparent_background = true;
+    parameters.tag_hint_qt = quality.hint;
+    parameters.tag_hint_uc_preset = uc.hint;
   } else {
     parameters.skip_cfg_above_sigma = varietyPlus ? varietySigmaForModel(model) : null;
   }
@@ -830,7 +849,9 @@ function normalizeNovelAiGenerationRequest(input = {}) {
     parameters.wonky_vibe_correlation = true;
   }
 
-  if (activePreciseImages.length > 0) {
+  if (isV5 && activePreciseImages.length) {
+    Object.assign(parameters, v5References(activePreciseImages));
+  } else if (activePreciseImages.length > 0) {
     parameters.character_references = activePreciseImages.map((item) => ({
       image: item.image,
       strength: item.strength,
@@ -843,7 +864,7 @@ function normalizeNovelAiGenerationRequest(input = {}) {
 
   if (usesNovelAiStructuredPrompt(model)) {
     parameters.v4_prompt = buildNovelAiV4Condition(prompt, characters, { useCoords: characterPositionMode === "manual" });
-    parameters.v4_negative_prompt = buildNovelAiV4Condition(negativePrompt, characters, { negative: true });
+    parameters.v4_negative_prompt = buildNovelAiV4Condition(negativePrompt, characters, { negative: true, keepEmpty: isV5 });
   }
 
   const action = String(source.action || "").trim() || (baseImage ? "img2img" : "generate");
@@ -861,6 +882,7 @@ function normalizeNovelAiGenerationRequest(input = {}) {
     fixedPromptSnippets,
     randomPrompt,
     negativePrompt,
+    ...(isV5 ? { negativePromptTemplate, qualityPresetId: quality.id, ucPresetId: uc.id } : {}),
     width,
     height,
     steps,
@@ -873,7 +895,9 @@ function normalizeNovelAiGenerationRequest(input = {}) {
     noiseSchedule,
     imageFormat,
     seed,
+    preferLiked: clampIntegerValue(source.preferLiked, 20, 0, 60),
     qualityToggle: parameters.qualityToggle,
+    transparentBackground: isV5 && Boolean(source.transparentBackground),
     dynamicThresholding: parameters.dynamic_thresholding,
     sm: parameters.sm,
     smDyn: parameters.sm_dyn,
@@ -895,7 +919,7 @@ function normalizeNovelAiGenerationRequest(input = {}) {
       }))
     },
     preciseReference: {
-      enabled: !isV5 && preciseReference.enabled,
+      enabled: preciseReference.enabled,
       strength: preciseReference.strength,
       fidelity: preciseReference.fidelity,
       imageCount: activePreciseImages.length,
@@ -903,7 +927,9 @@ function normalizeNovelAiGenerationRequest(input = {}) {
         id: item.id,
         name: item.name,
         strength: item.strength,
-        fidelity: item.fidelity
+        referenceType: item.referenceType,
+        sameOutfit: item.sameOutfit,
+        fidelity: isV5 ? 1 : item.fidelity
       }))
     }
   };
@@ -980,6 +1006,7 @@ function sanitizeNovelAiRequestForMetadata(apiPayload = {}) {
   }
   [
     "reference_image_multiple",
+    "director_reference_images",
     "character_reference_image_multiple"
   ].forEach((key) => {
     if (Array.isArray(parameters[key])) {
@@ -1021,6 +1048,12 @@ async function generateNovelAiImages(body = {}) {
   const { settings, apiPayload } = normalizeNovelAiGenerationRequest(body);
   if (!settings.prompt) {
     throw new Error("Prompt 不可空白。");
+  }
+  if (apiPayload.parameters.director_reference_images) {
+    const sources = body.settings.preciseReference.images.filter(image => image.enabled);
+    const prepared = [];
+    for (const source of sources) prepared.push(await prepareV5Reference(ensureImageDataUrl(source.image)));
+    apiPayload.parameters.director_reference_images = prepared;
   }
   await encodeNovelAiV4Vibes(apiPayload);
   const correlationId = makeNovelAiCorrelationId();
@@ -1152,35 +1185,47 @@ function syncNovelAiModelCapabilities(options = {}) {
     }
     el.novelAiNoiseSchedule.disabled = isV5;
   }
-  [el.novelAiVibeCard, el.novelAiPreciseCard, el.novelAiVarietyField, el.novelAiNoiseScheduleField]
+  [el.novelAiVibeCard, el.novelAiVarietyField, el.novelAiNoiseScheduleField]
     .filter(Boolean)
     .forEach((node) => {
       node.classList.toggle("is-model-unsupported", isV5);
       node.setAttribute("aria-disabled", isV5 ? "true" : "false");
     });
-  [el.novelAiVibeCard, el.novelAiPreciseCard]
-    .filter(Boolean)
-    .forEach((node) => {
-      node.hidden = isV5;
-      node.classList.toggle("hidden", isV5);
-    });
-  if (el.novelAiVibeHint) {
-    el.novelAiVibeHint.textContent = isV5
-      ? "NovelAI V5 目前尚未支援 Vibe Transfer；切回 V4 後會保留現有圖片。"
-      : "拖入圖片後選擇 Vibe Transfer。每張圖片都有獨立設定。";
+  el.novelAiVibeCard.hidden = isV5;
+  el.novelAiVarietyField.hidden = isV5;
+  el.novelAiNoiseScheduleField.hidden = isV5;
+  el.novelAiDropChoiceDialog.querySelector('[data-drop-action="vibe"]').hidden = isV5;
+  el.novelAiPreciseHint.textContent = isV5 ? "角色、風格或服裝，每張參考圖另計 5 Anlas。" : "拖入圖片可加入精準參考。";
+  el.novelAiScale.max = isV5 ? 10 : 20;
+  if (Number(el.novelAiScale.value) > Number(el.novelAiScale.max)) el.novelAiScale.value = el.novelAiScale.max;
+  byId("effortControl").hidden = el.novelAiModel.value !== V5_FULL;
+  byId("v5Options").hidden = !isV5;
+  byId("ucOptions").hidden = !isV5;
+  const medium = activeModel() === V5_MEDIUM;
+  document.body.classList.toggle("medium-effort", medium);
+  document.body.classList.toggle("v5", isV5);
+  byId("mediumHint").hidden = !medium;
+  for (const field of [el.novelAiSteps, el.novelAiSampler, el.novelAiCfgRescale]) {
+    const fixed = field === el.novelAiSteps ? "14" : field === el.novelAiSampler ? "k_euler_ancestral" : "0";
+    if (medium) {
+      if (!field.disabled || !restorePrevious) field.dataset.highValue = field.value;
+      field.value = fixed;
+    } else if (restorePrevious && field.disabled) {
+      field.value = field.dataset.highValue || fixed;
+    }
+    field.disabled = medium;
   }
-  if (el.novelAiPreciseHint) {
-    el.novelAiPreciseHint.textContent = isV5
-      ? "NovelAI V5 目前尚未支援 Precise Reference；切回 V4 後會保留現有圖片。"
-      : "拖入圖片後選擇 Precise Reference。每張圖片都有獨立設定。";
+  el.novelAiNegativePrompt.disabled = medium;
+  el.uc.disabled = medium;
+  byId("negativeTab").disabled = medium;
+  if (medium) showPromptTab(false);
+  for (const button of document.querySelectorAll("[data-effort]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.effort === el.effort.value));
   }
-  el.novelAiDropChoiceDialog?.querySelectorAll('[data-drop-action="vibe"], [data-drop-action="precise"]')
-    .forEach((button) => {
-      button.hidden = isV5;
-      button.classList.toggle("hidden", isV5);
-      button.disabled = isV5;
-      button.title = isV5 ? "NovelAI V5 目前尚未支援此功能" : "";
-    });
+}
+
+function activeModel() {
+  return el.novelAiModel.value === V5_FULL && el.effort.value === "medium" ? V5_MEDIUM : el.novelAiModel.value;
 }
 
 function normalizeVarietyPlus(source = {}, comment = {}) {
@@ -1211,6 +1256,8 @@ function normalizeImageItems(value = [], prefix = "nai_img", defaults = {}) {
         name: String(item?.name || item?.fileName || `Image ${index + 1}`).trim(),
         image,
         enabled: item?.enabled !== false,
+        referenceType: ["character", "style", "outfit"].includes(item?.referenceType) ? item.referenceType : "both",
+        sameOutfit: item?.sameOutfit !== false,
         strength: clampFiniteNumber(
           item?.strength ?? item?.referenceStrength,
           defaults.strength ?? 0.6,
@@ -1387,8 +1434,8 @@ function normalizeArtistExtractionEditor(card, { editing = false } = {}) {
 function normalizeRandomPromptSnippet(snippet = {}, index = 0) {
   const source = snippet && typeof snippet === "object" ? snippet : {};
   const name = String(source.name || source.title || source.key || `片段 ${index + 1}`).trim();
-  const min = clampIntegerValue(source.min ?? source.minPick ?? source.pickMin, 1, 0, 999);
-  const max = clampIntegerValue(source.max ?? source.maxPick ?? source.pickMax, Math.max(1, min), 0, 999);
+  const min = clampIntegerValue(source.min ?? source.minPick ?? source.pickMin, 1, 0, Number.MAX_SAFE_INTEGER);
+  const max = clampIntegerValue(source.max ?? source.maxPick ?? source.pickMax, Math.max(1, min), 0, Number.MAX_SAFE_INTEGER);
   const items = normalizePromptItemList(source.randomItems ?? source.random_items ?? source.randomText ?? source.random ?? source.choices ?? "", { preserveTrailingSpace: true });
   const randomItems = isArtistExtractionSnippet(name) ? normalizeArtistExtractionItems(items) : items;
   const legacyFixedItems = normalizePromptItemList(source.fixedItems ?? source.fixed_items ?? source.fixedText ?? source.fixed ?? source.staticText ?? "");
@@ -1489,12 +1536,16 @@ function saveFixedPromptSnippets(snippets = novelAiFixedPromptSnippets) {
   }
 }
 
-function saveRandomPromptSnippets(snippets = novelAiRandomPromptSnippets) {
-  try {
-    window.localStorage?.setItem(NOVELAI_RANDOM_PROMPT_STORAGE_KEY, JSON.stringify(normalizeRandomPromptSnippets(snippets)));
-  } catch {
-    // Random prompt snippets are optional draft data.
-  }
+// Store one copy of each list as text. Parsed arrays only live in the editor.
+function compactRandomRules(rules) {
+  return rules.map(({ randomItems, ...fields }) => fields);
+}
+
+let savedRules = null;
+function saveRandomPromptSnippets(rules) {
+  if (savedRules?.length === rules.length && rules.every((rule, index) => rule === savedRules[index])) return;
+  window.localStorage.setItem(NOVELAI_RANDOM_PROMPT_STORAGE_KEY, JSON.stringify(compactRandomRules(rules)));
+  savedRules = rules;
 }
 
 function createRandomPromptSnippet(index = 0) {
@@ -1541,23 +1592,58 @@ function normalizeSettings(value = {}) {
     source.fixedPromptSnippets || source.fixed_prompt_snippets || comment.fixed_prompt_snippets || fixedPrompt.snippets || []
   );
   const promptTemplate = String(source.promptTemplate || source.prompt_template || fixedPrompt.promptTemplate || randomPrompt.promptTemplate || "").trim();
+  const model = String(source.model || source.Software || comment.model || "nai-diffusion-4-5-full").trim();
+  const hints = {
+    qualityPresetId: source.qualityPresetId ?? comment.qualityPresetId,
+    ucPresetId: source.ucPresetId ?? comment.ucPresetId,
+    qualityToggle: source.qualityToggle,
+    tag_hint_qt: source.tag_hint_qt ?? comment.tag_hint_qt,
+    tag_hint_uc_preset: source.tag_hint_uc_preset ?? comment.tag_hint_uc_preset
+  };
+  const quality = v5Quality(hints);
+  const uc = v5UC(hints);
+  const prompt = String(
+    source.prompt ?? source.input ?? source.Description ?? comment.prompt ??
+    comment?.v4_prompt?.caption?.base_caption ?? ""
+  ).trim();
+  const transparentBackground = Boolean(source.transparentBackground ?? source.tag_hint_transparent_background ?? comment.tag_hint_transparent_background);
+  let importedPrompt = prompt;
+  if (!promptTemplate && isNovelAiV5Model(model)) {
+    if (hints.tag_hint_qt && quality.tags.length) {
+      const suffix = ", " + quality.tags.join(", ");
+      if (importedPrompt.endsWith(suffix)) importedPrompt = importedPrompt.slice(0, -suffix.length);
+    }
+    const transparentSuffix = ", transparent background";
+    if (transparentBackground && importedPrompt.endsWith(transparentSuffix)) {
+      importedPrompt = importedPrompt.slice(0, -transparentSuffix.length);
+    }
+  }
+  const negativePrompt = String(
+    source.negativePrompt ?? source.negative_prompt ?? source.uc ?? comment.negative_prompt ?? comment.uc ??
+    comment?.v4_negative_prompt?.caption?.base_caption ?? ""
+  ).trim();
+  // Official PNGs store the expanded text. Remove only a known preset prefix for editing.
+  const hasPrefix = hints.tag_hint_uc_preset != null && uc.prefix &&
+    (negativePrompt === uc.prefix || negativePrompt.startsWith(uc.prefix + ","));
+  const negativePromptTemplate = source.negativePromptTemplate ?? source.negative_prompt_template ??
+    (hasPrefix ? negativePrompt.slice(uc.prefix.length).replace(/^[,\s]+/u, "") : negativePrompt);
   return {
-    model: String(source.model || source.Software || comment.model || "nai-diffusion-4-5-full").trim(),
-    prompt: String(
-      source.prompt ?? source.input ?? source.Description ?? comment.prompt ??
-      comment?.v4_prompt?.caption?.base_caption ?? ""
-    ).trim(),
-    promptTemplate,
+    model,
+    prompt,
+    promptTemplate: promptTemplate || (importedPrompt !== prompt ? importedPrompt : ""),
     fixedPrompt,
     fixedPromptSnippets,
     randomPrompt,
     randomPromptSnippets: randomPrompt.snippets,
-    negativePrompt: String(
-      source.negativePrompt ?? source.negative_prompt ?? source.uc ?? comment.negative_prompt ?? comment.uc ??
-      comment?.v4_negative_prompt?.caption?.base_caption ?? ""
-    ).trim(),
+    negativePrompt,
+    negativePromptTemplate,
     width: finiteNumber(source.width ?? comment.width, 832),
     height: finiteNumber(source.height ?? comment.height, 1216),
+    preferLiked: clampIntegerValue(source.preferLiked, 20, 0, 60),
+    qualityToggle: quality.id !== "none",
+    qualityPresetId: quality.id,
+    ucPresetId: uc.id,
+    transparentBackground,
     steps: finiteNumber(source.steps ?? comment.steps, 28),
     samples: finiteNumber(source.samples ?? source.n_samples ?? comment.samples ?? comment.n_samples, 1),
     scale: finiteNumber(source.scale ?? comment.scale, 6),
@@ -1593,7 +1679,7 @@ function normalizeSettings(value = {}) {
         strength: sourcePrecise.strength ?? 1,
         fidelity: sourcePrecise.fidelity ?? 1,
         strengthMin: -1,
-        strengthMax: 1,
+        strengthMax: 5,
         fidelityMin: -1,
         fidelityMax: 1
       })
@@ -1628,6 +1714,34 @@ function syncCharacterPositionMode() {
   if (automatic) {
     el.novelAiCharacterList?.querySelectorAll(".nai-position-grid").forEach((grid) => { grid.hidden = true; });
   }
+}
+
+function bindCharacterPosition(card, character) {
+  const pad = card.querySelector(".position-pad");
+  const x = card.querySelector('[data-novelai-character-field="x"]');
+  const y = card.querySelector('[data-novelai-character-field="y"]');
+  const mark = () => {
+    pad.style.setProperty("--x", (100 * x.value) + "%");
+    pad.style.setProperty("--y", (100 * y.value) + "%");
+  };
+  x.value = character.x;
+  y.value = character.y;
+  x.oninput = y.oninput = mark;
+  mark();
+  const move = event => {
+    const box = pad.getBoundingClientRect();
+    x.value = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)).toFixed(3);
+    y.value = Math.max(0, Math.min(1, (event.clientY - box.top) / box.height)).toFixed(3);
+    mark();
+  };
+  pad.onpointerdown = event => {
+    pad.setPointerCapture(event.pointerId);
+    move(event);
+  };
+  pad.onpointermove = event => {
+    if (pad.hasPointerCapture(event.pointerId)) move(event);
+  };
+  pad.onlostpointercapture = () => x.dispatchEvent(new Event("change", { bubbles:true }));
 }
 
 function collectCharacters() {
@@ -1677,8 +1791,11 @@ function renderCharacters(characters = novelAiCharactersDraft) {
       </div>
       <button type="button" class="nai-position-button" data-novelai-character-action="toggle-position">位置：${positionLabel(character.x, character.y)}</button>
       <div class="nai-position-grid" hidden></div>
-      <input data-novelai-character-field="x" type="hidden" />
-      <input data-novelai-character-field="y" type="hidden" />
+      <div class="position-controls">
+        <div class="position-pad" title="點選或拖曳設定角色位置"></div>
+        <label>水平 X<input data-novelai-character-field="x" type="number" min="0" max="1" step="any" /></label>
+        <label>垂直 Y<input data-novelai-character-field="y" type="number" min="0" max="1" step="any" /></label>
+      </div>
       <label>Prompt<textarea rows="3" data-novelai-character-field="prompt"></textarea></label>
       <label>Undesired<textarea rows="2" data-novelai-character-field="negativePrompt"></textarea></label>
     `;
@@ -1699,8 +1816,7 @@ function renderCharacters(characters = novelAiCharactersDraft) {
     }
     card.querySelector('[data-novelai-character-field="enabled"]').checked = character.enabled !== false;
     card.querySelector('[data-novelai-character-field="name"]').value = character.name || `Character ${index + 1}`;
-    card.querySelector('[data-novelai-character-field="x"]').value = character.x;
-    card.querySelector('[data-novelai-character-field="y"]').value = character.y;
+    bindCharacterPosition(card, character);
     card.querySelector('[data-novelai-character-field="prompt"]').value = character.prompt || "";
     card.querySelector('[data-novelai-character-field="negativePrompt"]').value = character.negativePrompt || "";
     el.novelAiCharacterList.appendChild(card);
@@ -1753,23 +1869,30 @@ function renderFixedPromptSnippets(snippets = novelAiFixedPromptSnippets) {
   updateNovelAiDuplicateWarnings();
 }
 
+// Reuse a parsed pool while editing unrelated controls.
+const parsedCards = new WeakMap();
 function collectRandomPromptSnippets() {
   return Array.from(el.novelAiRandomPromptList?.querySelectorAll(".nai-random-prompt-card") || [])
-    .map((card, index) => normalizeRandomPromptSnippet({
-      id: card.dataset.randomPromptId || "",
-      name: card.querySelector('[data-random-prompt-field="name"]')?.value || "",
-      randomText: card.querySelector('[data-random-prompt-field="randomText"]')?.value || "",
-      min: card.querySelector('[data-random-prompt-field="min"]')?.value || 0,
-      max: card.querySelector('[data-random-prompt-field="max"]')?.value || 0,
-      squareEnabled: card.querySelector('[data-random-prompt-field="squareEnabled"]')?.checked === true,
-      squareMax: card.querySelector('[data-random-prompt-field="squareMax"]')?.value || 0,
-      curlyEnabled: card.querySelector('[data-random-prompt-field="curlyEnabled"]')?.checked === true,
-      curlyMax: card.querySelector('[data-random-prompt-field="curlyMax"]')?.value || 0,
-      weightEnabled: card.querySelector('[data-random-prompt-field="weightEnabled"]')?.checked === true,
-      weightMin: card.querySelector('[data-random-prompt-field="weightMin"]')?.value || 0,
-      weightMax: card.querySelector('[data-random-prompt-field="weightMax"]')?.value || 0,
-      weightBias: card.querySelector('[data-random-prompt-field="weightBias"]')?.value || 0
-    }, index));
+    .map((card, index) => {
+      if (parsedCards.has(card)) return parsedCards.get(card);
+      const rule = normalizeRandomPromptSnippet({
+        id: card.dataset.randomPromptId || "",
+        name: card.querySelector('[data-random-prompt-field="name"]')?.value || "",
+        randomText: card.querySelector('[data-random-prompt-field="randomText"]')?.value || "",
+        min: card.querySelector('[data-random-prompt-field="min"]')?.value || 0,
+        max: card.querySelector('[data-random-prompt-field="max"]')?.value || 0,
+        squareEnabled: card.querySelector('[data-random-prompt-field="squareEnabled"]')?.checked === true,
+        squareMax: card.querySelector('[data-random-prompt-field="squareMax"]')?.value || 0,
+        curlyEnabled: card.querySelector('[data-random-prompt-field="curlyEnabled"]')?.checked === true,
+        curlyMax: card.querySelector('[data-random-prompt-field="curlyMax"]')?.value || 0,
+        weightEnabled: card.querySelector('[data-random-prompt-field="weightEnabled"]')?.checked === true,
+        weightMin: card.querySelector('[data-random-prompt-field="weightMin"]')?.value || 0,
+        weightMax: card.querySelector('[data-random-prompt-field="weightMax"]')?.value || 0,
+        weightBias: card.querySelector('[data-random-prompt-field="weightBias"]')?.value || 0
+      }, index);
+      parsedCards.set(card, rule);
+      return rule;
+    });
 }
 
 function syncRandomPromptWeightBiasControl(card) {
@@ -1823,6 +1946,7 @@ function renderRandomPromptSnippets(snippets = novelAiRandomPromptSnippets) {
   }
   el.novelAiRandomPromptList.innerHTML = "";
   if (!items.length) {
+    syncPoolCounts([]);
     const empty = document.createElement("p");
     empty.className = "nai-empty-inline";
     empty.textContent = "還沒有 Random Prompt 片段。";
@@ -1836,16 +1960,28 @@ function renderRandomPromptSnippets(snippets = novelAiRandomPromptSnippets) {
     card.dataset.randomPromptId = snippet.id || `random_${index + 1}`;
     card.innerHTML = `
       <div class="nai-random-prompt-header">
-        <button type="button" class="secondary" data-random-prompt-action="insert"></button>
-        <button type="button" class="nai-danger-button" data-random-prompt-action="remove">刪除</button>
+        <button type="button" class="rule-name" data-random-prompt-action="insert"></button>
+        <span class="badge" data-pool-count></span>
+        <span data-pool-state></span>
+        <button type="button" class="icon-btn" data-random-prompt-action="import" title="從 TXT 追加項目" aria-label="從 TXT 追加項目">${icon("upload")}</button>
+        <input type="file" accept=".txt,text/plain" hidden data-pool-file />
+        <button type="button" class="icon-btn" data-random-prompt-action="edit" title="片段名稱與提示詞強度" aria-label="編輯片段">${icon("tune")}</button>
       </div>
-      <label>名字<input type="text" data-random-prompt-field="name" /></label>
       <div class="nai-random-prompt-entry">
-        <label>隨機輸入<textarea rows="5" data-random-prompt-field="randomText" placeholder="artist:rurudo,artist:sho_(sho_lwlw)&#10;artist:onineko&#10;artist:ciloranko"></textarea></label>
+        <textarea rows="4" spellcheck="false" data-random-prompt-field="randomText" aria-label="抽選項目" placeholder="每行一項，可直接貼上清單"></textarea>
       </div>
-      <div class="nai-random-prompt-grid">
-        <label>抽選最少<input type="number" min="0" step="1" data-random-prompt-field="min" /></label>
-        <label>抽選最多<input type="number" min="0" step="1" data-random-prompt-field="max" /></label>
+      <div class="draw-row">
+        <span>每次抽選</span>
+        <input type="number" min="0" step="1" data-random-prompt-field="min" aria-label="抽選最少" />
+        <span>至</span>
+        <input type="number" min="0" step="1" data-random-prompt-field="max" aria-label="抽選最多" />
+        <button type="button" data-random-prompt-action="try">${icon("dice")}試抽</button>
+      </div>
+      <output hidden class="trial"></output>
+      <div class="rule-options" hidden>
+        <label>片段名稱<input type="text" data-random-prompt-field="name" /></label>
+        <p class="hint">下列設定只調整送到 NovelAI 的提示詞強度。抽中機率請在「權重管理」調整。</p>
+        <div class="nai-random-prompt-grid">
         <label class="nai-switch nai-random-weight-toggle"><input type="checkbox" data-random-prompt-field="squareEnabled" /> 啟用 []</label>
         <label>[] max<input type="number" min="0" max="12" step="1" data-random-prompt-field="squareMax" /></label>
         <label class="nai-switch nai-random-weight-toggle"><input type="checkbox" data-random-prompt-field="curlyEnabled" /> 啟用 {}</label>
@@ -1854,6 +1990,8 @@ function renderRandomPromptSnippets(snippets = novelAiRandomPromptSnippets) {
         <label>數值權重最少<input type="number" min="0" max="5" step="0.1" data-random-prompt-field="weightMin" /></label>
         <label>數值權重最多<input type="number" min="0" max="5" step="0.1" data-random-prompt-field="weightMax" /></label>
         <label class="nai-random-bias-row">數值權重偏向 <b data-random-prompt-bias-value>0.0</b><input type="range" min="0" max="5" step="0.1" data-random-prompt-field="weightBias" /></label>
+        </div>
+        <button type="button" class="nai-danger-button" data-random-prompt-action="remove">刪除片段</button>
       </div>
     `;
     card.querySelector('[data-random-prompt-action="insert"]').textContent = snippet.name || `片段 ${index + 1}`;
@@ -1872,13 +2010,13 @@ function renderRandomPromptSnippets(snippets = novelAiRandomPromptSnippets) {
     syncRandomPromptWeightControls(card);
     el.novelAiRandomPromptList.appendChild(card);
   });
+  syncPoolCounts(items);
   updateNovelAiDuplicateWarnings();
 }
 
 function insertTextAtCursor(textarea, text = "") {
-  if (!textarea) {
-    return;
-  }
+  if (!textarea) return;
+  if (textarea === el.novelAiPrompt) showPromptTab(false);
   const start = Number.isFinite(textarea.selectionStart) ? textarea.selectionStart : textarea.value.length;
   const end = Number.isFinite(textarea.selectionEnd) ? textarea.selectionEnd : textarea.value.length;
   textarea.value = `${textarea.value.slice(0, start)}${text}${textarea.value.slice(end)}`;
@@ -1891,6 +2029,7 @@ function insertTextAtCursor(textarea, text = "") {
 function renderBaseImagePreview(dataUrl = "") {
   const value = ensureImageDataUrl(dataUrl);
   el.novelAiBaseImage.value = value;
+  if (value) byId("img2img").open = true;
   el.novelAiBaseImagePreview.innerHTML = "";
   el.novelAiBaseImagePreview.classList.toggle("has-image", Boolean(value));
   if (!value) {
@@ -1965,12 +2104,20 @@ function renderReferenceList(container, images = [], emptyText = "拖入圖片�
     const card = document.createElement("article");
     card.className = "nai-reference-item";
     card.dataset.imageId = item.id;
+    const v5 = type === "precise" && isNovelAiV5Model(activeModel());
     const controls = type === "vibe"
       ? [
         referenceRangeHtml("strength", "Reference Strength", item.strength, { min: -1, max: 1, defaultValue: 0.6 }),
         referenceRangeHtml("informationExtracted", "Information Extracted", item.informationExtracted, { min: 0, max: 1, defaultValue: 1 })
       ].join("")
-      : [
+      : v5 ? `
+        <select data-reference-kind aria-label="參考類型">
+          <option value="both">角色與風格</option><option value="character">角色</option>
+          <option value="style">風格</option><option value="outfit">服裝</option>
+        </select>
+        <label class="nai-switch"><input type="checkbox" data-same-outfit />偏好相同服裝</label>
+        ${referenceRangeHtml("strength", "強度", item.strength, { min: 0, max: 5, defaultValue: 1 })}
+      ` : [
         referenceRangeHtml("strength", "Strength", item.strength, { min: -1, max: 1, defaultValue: 1 }),
         referenceRangeHtml("fidelity", "Fidelity", item.fidelity, { min: -1, max: 1, defaultValue: 1 })
       ].join("");
@@ -1983,6 +2130,14 @@ function renderReferenceList(container, images = [], emptyText = "拖入圖片�
     `;
     card.querySelector("img").src = item.image;
     card.querySelector("span").textContent = item.name || "Reference";
+    if (v5) {
+      card.querySelector("[data-reference-kind]").value = item.referenceType || "both";
+      const outfit = card.querySelector("[data-same-outfit]");
+      outfit.checked = item.sameOutfit !== false;
+      outfit.parentElement.hidden = ["style", "outfit"].includes(item.referenceType);
+    } else if (type === "precise" && item.referenceType === "outfit") {
+      card.querySelector("span").textContent = "服裝參考僅限 V5，暫停使用";
+    }
     card.querySelector("input").checked = item.enabled !== false;
     container.appendChild(card);
   });
@@ -1990,7 +2145,12 @@ function renderReferenceList(container, images = [], emptyText = "拖入圖片�
 
 function renderAllReferences() {
   renderReferenceList(el.novelAiVibeList, novelAiVibeImages, "拖入圖片後選擇 Vibe Transfer。", "vibe");
-  renderReferenceList(el.novelAiPreciseList, novelAiPreciseImages, "拖入圖片後選擇 Precise Reference。", "precise");
+  if (novelAiPreciseImages.length) {
+    renderReferenceList(el.novelAiPreciseList, novelAiPreciseImages, "", "precise");
+  } else {
+    el.novelAiPreciseList.innerHTML = '<button type="button" class="drop-button">' + icon("upload") + '點選或拖入參考圖</button>';
+    el.novelAiPreciseList.firstChild.onclick = () => byId("preciseFiles").click();
+  }
   updateRangeValues();
 }
 
@@ -2028,15 +2188,6 @@ function randomIntInclusive(min, max) {
   const low = Math.ceil(Math.min(min, max));
   const high = Math.floor(Math.max(min, max));
   return low + Math.floor(Math.random() * (high - low + 1));
-}
-
-function shufflePromptItems(items = []) {
-  const output = [...items];
-  for (let index = output.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [output[index], output[swapIndex]] = [output[swapIndex], output[index]];
-  }
-  return output;
 }
 
 function randomNumberInRange(min, max) {
@@ -2275,6 +2426,12 @@ function updatePromptDuplicateHighlight(field) {
   if (!field) {
     return;
   }
+  if (field.dataset.randomPromptField === "randomText" && field.value.length > 100000) {
+    const layer = field.parentElement.querySelector(".nai-prompt-highlight");
+    if (layer) layer.textContent = "";
+    field.classList.remove("has-duplicate-prompts");
+    return;
+  }
   const duplicates = findDuplicatePromptSegments(field);
   const layer = ensurePromptHighlightLayer(field);
   syncPromptHighlightLayout(field, layer);
@@ -2284,6 +2441,7 @@ function updatePromptDuplicateHighlight(field) {
 }
 
 function updateNovelAiDuplicateWarnings(target = null) {
+  if (target && !isPromptDuplicateField(target)) return;
   if (isPromptDuplicateField(target)) {
     updatePromptDuplicateHighlight(target);
     return;
@@ -2299,12 +2457,12 @@ function makePromptSnippetMap(snippets = []) {
   return new Map(snippets.filter((snippet) => snippet.name).map((snippet) => [snippet.name, snippet]));
 }
 
-function expandRandomPromptSnippet(snippet = {}, placeholder = "") {
+function expandRandomPromptSnippet(snippet = {}, placeholder = "", preferredChance = 0.2) {
   const randomItems = normalizePromptItemList(snippet.randomItems);
   const min = Math.min(randomItems.length, clampIntegerValue(snippet.min, 0, 0, randomItems.length));
   const max = Math.min(randomItems.length, clampIntegerValue(snippet.max, min, 0, randomItems.length));
   const count = randomItems.length > 0 ? randomIntInclusive(Math.min(min, max), Math.max(min, max)) : 0;
-  const selected = shufflePromptItems(randomItems).slice(0, count);
+  const selected = weightedSample(randomItems, count, snippet.name, feedback.totals, Math.random, preferredChance);
   const weightedSelected = selected.map((item) => applyRandomPromptWeight(item, snippet));
   const result = cleanExpandedPrompt(weightedSelected.filter(Boolean).join(","));
   return {
@@ -2316,7 +2474,7 @@ function expandRandomPromptSnippet(snippet = {}, placeholder = "") {
   };
 }
 
-function expandPromptTemplate(promptTemplate = "", fixedSnippets = [], randomSnippets = []) {
+function expandPromptTemplate(promptTemplate = "", fixedSnippets = [], randomSnippets = [], preferredChance = 0.2) {
   const template = String(promptTemplate || "").trim();
   const normalizedFixedSnippets = normalizeFixedPromptSnippets(fixedSnippets);
   const normalizedRandomSnippets = normalizeRandomPromptSnippets(randomSnippets);
@@ -2337,7 +2495,7 @@ function expandPromptTemplate(promptTemplate = "", fixedSnippets = [], randomSni
       return result;
     }
     if (randomSnippet) {
-      const expansion = expandRandomPromptSnippet(randomSnippet, placeholder);
+      const expansion = expandRandomPromptSnippet(randomSnippet, placeholder, preferredChance);
       randomExpansions.push(expansion);
       return expansion.result;
     }
@@ -2354,7 +2512,7 @@ function expandPromptTemplate(promptTemplate = "", fixedSnippets = [], randomSni
     if (!snippet) {
       return placeholder;
     }
-    const expansion = expandRandomPromptSnippet(snippet, placeholder);
+    const expansion = expandRandomPromptSnippet(snippet, placeholder, preferredChance);
     randomExpansions.push(expansion);
     return expansion.result;
   });
@@ -2371,7 +2529,7 @@ function expandPromptTemplate(promptTemplate = "", fixedSnippets = [], randomSni
     randomPrompt: {
       promptTemplate: template,
       finalPrompt,
-      snippets: normalizedRandomSnippets,
+      snippets: compactRandomRules(normalizedRandomSnippets),
       expansions: randomExpansions
     }
   };
@@ -2382,7 +2540,8 @@ function getFormSettings() {
   const fixedPromptSnippets = collectFixedPromptSnippets();
   const randomPromptSnippets = collectRandomPromptSnippets();
   return {
-    model: el.novelAiModel?.value || "nai-diffusion-4-5-full",
+    model: activeModel(),
+    preferLiked: Number(el.preferLiked.value),
     prompt: String(el.novelAiPrompt?.value || "").trim(),
     promptTemplate: String(el.novelAiPrompt?.value || "").trim(),
     fixedPromptSnippets,
@@ -2391,7 +2550,8 @@ function getFormSettings() {
     width: numberValue(el.novelAiWidth, 832, { integer: true, min: 64, max: 2048 }),
     height: numberValue(el.novelAiHeight, 1216, { integer: true, min: 64, max: 2048 }),
     steps: numberValue(el.novelAiSteps, 28, { integer: true, min: 1, max: 50 }),
-    samples: numberValue(el.novelAiSamples, 1, { integer: true, min: 1, max: 6 }),
+    // A loop makes a separate request and a fresh draw for every image.
+    samples: 1,
     scale: numberValue(el.novelAiScale, 6, { min: 0, max: 20 }),
     varietyPlus: el.novelAiVarietyPlus?.checked !== false,
     cfgRescale: numberValue(el.novelAiCfgRescale, 0, { min: 0, max: 1 }),
@@ -2401,7 +2561,10 @@ function getFormSettings() {
     loopCount: numberValue(el.novelAiLoopCount, 1, { integer: true, min: 0, max: 9999 }),
     characterPositionMode: el.novelAiAutoCharacterPosition?.checked === false ? "manual" : "auto",
     sizePreset: getSelectedSizePreset(),
-    qualityToggle: true,
+    qualityToggle: el.quality.value !== "none",
+    qualityPresetId: el.quality.value,
+    ucPresetId: el.uc.value,
+    transparentBackground: el.transparent.checked,
     baseImage: String(el.novelAiBaseImage?.value || "").trim(),
     strength: numberValue(el.novelAiStrength, 0.7, { min: 0, max: 1 }),
     noise: numberValue(el.novelAiNoise, 0, { min: 0, max: 1 }),
@@ -2421,7 +2584,7 @@ function getFormSettings() {
         strength: 1,
         fidelity: 1,
         strengthMin: -1,
-        strengthMax: 1,
+        strengthMax: 5,
         fidelityMin: -1,
         fidelityMax: 1
       })
@@ -2431,7 +2594,7 @@ function getFormSettings() {
 
 function getGenerationSettings() {
   const settings = getFormSettings();
-  const expansion = expandPromptTemplate(settings.promptTemplate || settings.prompt, settings.fixedPromptSnippets, settings.randomPromptSnippets);
+  const expansion = expandPromptTemplate(settings.promptTemplate || settings.prompt, settings.fixedPromptSnippets, settings.randomPromptSnippets, settings.preferLiked / 100);
   return {
     ...settings,
     prompt: expansion.finalPrompt,
@@ -2443,14 +2606,19 @@ function getGenerationSettings() {
 
 function setFormSettings(settings = {}, options = {}) {
   const normalized = normalizeSettings(settings);
-  setSelectValue(el.novelAiModel, normalized.model);
+  const medium = normalized.model === V5_MEDIUM;
+  setSelectValue(el.novelAiModel, medium ? V5_FULL : normalized.model);
+  el.effort.value = medium ? "medium" : "high";
+  el.preferLiked.value = normalized.preferLiked;
+  el.quality.value = normalized.qualityPresetId;
+  el.uc.value = normalized.ucPresetId;
+  el.transparent.checked = normalized.transparentBackground;
   el.novelAiPrompt.value = normalized.promptTemplate || normalized.prompt;
-  el.novelAiNegativePrompt.value = normalized.negativePrompt;
+  el.novelAiNegativePrompt.value = normalized.negativePromptTemplate;
   el.novelAiWidth.value = Math.round(normalized.width || 832);
   el.novelAiHeight.value = Math.round(normalized.height || 1216);
   updateSizePresetFromDimensions();
   el.novelAiSteps.value = Math.round(normalized.steps || 28);
-  el.novelAiSamples.value = Math.round(normalized.samples || 1);
   el.novelAiScale.value = normalized.scale ?? 6;
   if (el.novelAiVarietyPlus) {
     el.novelAiVarietyPlus.checked = normalized.varietyPlus !== false;
@@ -2479,7 +2647,7 @@ function setFormSettings(settings = {}, options = {}) {
       strength: 1,
       fidelity: 1,
       strengthMin: -1,
-      strengthMax: 1,
+      strengthMax: 5,
       fidelityMin: -1,
       fidelityMax: 1
     });
@@ -2494,7 +2662,7 @@ function setFormSettings(settings = {}, options = {}) {
     novelAiFixedPromptSnippets = incomingFixedSnippets;
   }
   renderFixedPromptSnippets(novelAiFixedPromptSnippets);
-  const incomingRandomSnippets = normalizeRandomPromptSnippets(normalized.randomPromptSnippets);
+  const incomingRandomSnippets = normalized.randomPromptSnippets;
   if (incomingRandomSnippets.length > 0 || options.replaceRandomPromptSnippets) {
     novelAiRandomPromptSnippets = incomingRandomSnippets;
   }
@@ -2505,8 +2673,6 @@ function setFormSettings(settings = {}, options = {}) {
   renderCostPreview();
   updateNovelAiDuplicateWarnings();
   if (options.save !== false) {
-    saveFixedPromptSnippets();
-    saveRandomPromptSnippets();
     saveSettingsDraft({
       includeReferenceImages: options.includeReferenceImages === true || options.includeBaseImage === true
     });
@@ -2523,6 +2689,14 @@ function hasSettingsDraft(settings = {}) {
 
 function saveSettingsDraft(options = {}) {
   const settings = getFormSettings();
+  novelAiRandomPromptSnippets = settings.randomPromptSnippets;
+  if (settings.model === V5_MEDIUM) {
+    settings.steps = Number(el.novelAiSteps.dataset.highValue || 23);
+    settings.sampler = el.novelAiSampler.dataset.highValue || "k_euler_ancestral";
+    settings.cfgRescale = Number(el.novelAiCfgRescale.dataset.highValue || 0);
+  }
+  byId("fixedCount").textContent = settings.fixedPromptSnippets.length;
+  byId("characterCount").textContent = settings.characters.length;
   if (options.includeReferenceImages === true) {
     void saveReferenceImageDraft(settings).catch((error) => {
       console.warn("NovelAI 參考圖片草稿保存失敗。", error);
@@ -2533,12 +2707,13 @@ function saveSettingsDraft(options = {}) {
     settings.vibeTransfer.images = [];
     settings.preciseReference.images = [];
     settings.fixedPromptSnippets = normalizeFixedPromptSnippets(settings.fixedPromptSnippets);
-    settings.randomPromptSnippets = normalizeRandomPromptSnippets(settings.randomPromptSnippets);
-    window.localStorage?.setItem(NOVELAI_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    const rules = settings.randomPromptSnippets;
+    delete settings.randomPromptSnippets;
+    window.localStorage.setItem(NOVELAI_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
     saveFixedPromptSnippets(settings.fixedPromptSnippets);
-    saveRandomPromptSnippets(settings.randomPromptSnippets);
+    saveRandomPromptSnippets(rules);
   } catch {
-    // Draft saving is optional.
+    showToast("本機空間不足，草稿未完整儲存。請匯出預設備份。", "error");
   }
 }
 
@@ -2571,7 +2746,7 @@ function sanitizeNovelAiDefaultSettings(settings = getFormSettings()) {
     cleaned.preciseReference.images = [];
   }
   cleaned.fixedPromptSnippets = normalizeFixedPromptSnippets(cleaned.fixedPromptSnippets);
-  cleaned.randomPromptSnippets = normalizeRandomPromptSnippets(cleaned.randomPromptSnippets);
+  cleaned.randomPromptSnippets = compactRandomRules(normalizeRandomPromptSnippets(cleaned.randomPromptSnippets));
   return cleaned;
 }
 
@@ -2675,7 +2850,7 @@ function estimateAnlas(settings = getFormSettings()) {
   const modelFactor = 1;
   const baseImageFactor = settings.baseImage ? 1.15 : 1;
   const sampleCount = Math.max(1, Number(settings.samples || 1));
-  const vibeCount = settings.vibeTransfer.enabled ? activeImageCount(settings.vibeTransfer.images) : 0;
+  const vibeCount = !isNovelAiV5Model(settings.model) && settings.vibeTransfer.enabled ? activeImageCount(settings.vibeTransfer.images) : 0;
   const preciseCount = settings.preciseReference.enabled ? activeImageCount(settings.preciseReference.images) : 0;
   const extraVibe = vibeCount > 4 ? (vibeCount - 4) * 2 : 0;
   const extraPrecise = preciseCount * 5;
@@ -2696,25 +2871,46 @@ function renderGenerationControls(state = "idle") {
   if (!el.novelAiGenerateBtn || !el.novelAiLoopGenerateBtn) {
     return;
   }
+  if (state === "idle") {
+    el.novelAiGenerateBtn.title = "";
+    byId("progressLabel").hidden = true;
+  }
   const singleRunning = state === "single";
   const loopRunning = state === "loop";
   el.novelAiGenerateBtn.disabled = singleRunning || loopRunning;
   el.novelAiLoopGenerateBtn.disabled = singleRunning;
-  el.novelAiGenerateLabel.textContent = singleRunning ? "生成中..." : "Generate";
-  el.novelAiLoopGenerateLabel.textContent = loopRunning ? "Stop Loop" : "Loop Generate";
-}
-
-function getSelectedOptionLabel(select) {
-  return select?.selectedOptions?.[0]?.textContent || select?.value || "";
+  el.novelAiGenerateLabel.textContent = singleRunning ? "生成中…" : "生成圖片";
+  el.novelAiLoopGenerateLabel.textContent = loopRunning ? "停止" : "開始";
+  byId("quickGenerate").disabled = singleRunning;
+  byId("quickGenerate").querySelector("span").textContent = loopRunning ? "停止" : el.novelAiGenerateLabel.textContent;
 }
 
 function updateStudioSummary(settings = getFormSettings()) {
-  el.novelAiModelDescription.textContent = NOVELAI_MODEL_DESCRIPTIONS[settings.model] || "自訂 NovelAI 圖像模型。";
-  el.novelAiStepsSummary.textContent = String(settings.steps);
-  el.novelAiGuidanceSummary.textContent = String(settings.scale);
-  el.novelAiVarietySummary.textContent = isNovelAiV5Model(settings.model) ? "N/A" : settings.varietyPlus ? "On" : "Off";
-  el.novelAiSeedSummary.textContent = settings.seed >= 0 ? String(settings.seed) : "N/A";
-  el.novelAiSamplerSummary.textContent = getSelectedOptionLabel(el.novelAiSampler).replace(/^k_/u, "");
+  byId("summarySteps").textContent = settings.steps;
+  byId("summaryScale").textContent = settings.scale;
+  byId("seedRandomIcon").hidden = settings.seed >= 0;
+  byId("seedNumber").textContent = settings.seed < 0 ? "" : settings.seed;
+  byId("summarySampler").textContent = el.novelAiSampler.selectedOptions[0]?.textContent || settings.sampler;
+  byId("summaryRescale").textContent = settings.model === V5_MEDIUM ? "—" : settings.cfgRescale;
+  el.novelAiCharacterList.style.setProperty("--ratio", settings.width / settings.height);
+  el.novelAiModelDescription.textContent = NOVELAI_MODEL_DESCRIPTIONS[el.novelAiModel.value] || "自訂 NovelAI 圖像模型。";
+  const references = settings.preciseReference.images.filter(image =>
+    image.enabled && (isNovelAiV5Model(settings.model) || image.referenceType !== "outfit"));
+  byId("referenceCount").textContent = references.length ? "精準參考 · " + references.length : "精準參考";
+  for (const button of document.querySelectorAll("[data-size]")) {
+    button.setAttribute("aria-pressed", String(settings.sizePreset === button.dataset.size));
+  }
+  for (const slider of document.querySelectorAll("[data-linked]")) {
+    const field = byId(slider.dataset.linked);
+    slider.max = field.max;
+    slider.value = field.value;
+    slider.disabled = field.disabled;
+    syncRangeInputVisual(slider);
+  }
+  byId("fixedCount").textContent = settings.fixedPromptSnippets.length;
+  byId("characterCount").textContent = settings.characters.length;
+  byId("likedPercent").textContent = settings.preferLiked + "%";
+  syncPoolCounts(settings.randomPromptSnippets);
   el.novelAiStageSize.textContent = `${settings.width} × ${settings.height}`;
   if (!el.novelAiGenerateBtn.disabled && !novelAiLoopRunning) {
     renderGenerationControls("idle");
@@ -2730,7 +2926,7 @@ function updateRangeValues() {
 }
 
 function formatStatus(payload = novelAiStatusPayload) {
-  return payload?.configured ? "Token: 已設定" : "Token: 未設定";
+  return payload?.configured ? "Token 已設定" : "Token 未設定";
 }
 
 async function refreshStatus() {
@@ -2880,6 +3076,7 @@ function openNovelAiDb() {
           store.createIndex("createdAt", "createdAt", { unique: false });
         }
       });
+      if (!db.objectStoreNames.contains(FEEDBACK_STORE)) db.createObjectStore(FEEDBACK_STORE);
       if (!db.objectStoreNames.contains(NOVELAI_REFERENCE_DRAFT_STORE)) {
         db.createObjectStore(NOVELAI_REFERENCE_DRAFT_STORE, { keyPath: "id" });
       }
@@ -2906,7 +3103,7 @@ function createReferenceImageDraft(settings = {}) {
         strength: 1,
         fidelity: 1,
         strengthMin: -1,
-        strengthMax: 1,
+        strengthMax: 5,
         fidelityMin: -1,
         fidelityMax: 1
       })
@@ -3059,8 +3256,9 @@ async function saveHistoryItems(items = [], storeName = NOVELAI_HISTORY_STORE) {
 async function deleteHistoryItem(id = "", storeName = NOVELAI_HISTORY_STORE) {
   const db = await openNovelAiDb();
   try {
-    const transaction = db.transaction(storeName, "readwrite");
+    const transaction = db.transaction([storeName, FEEDBACK_STORE], "readwrite");
     transaction.objectStore(storeName).delete(id);
+    transaction.objectStore(FEEDBACK_STORE).delete("vote:" + id);
     await idbTransactionDone(transaction);
   } finally {
     db.close();
@@ -3088,8 +3286,12 @@ async function moveLocalImage(item = {}, fromStore, toStore, isFavorite) {
 async function clearHistoryItems() {
   const db = await openNovelAiDb();
   try {
-    const transaction = db.transaction(NOVELAI_HISTORY_STORE, "readwrite");
-    transaction.objectStore(NOVELAI_HISTORY_STORE).clear();
+    const transaction = db.transaction([NOVELAI_HISTORY_STORE, FEEDBACK_STORE], "readwrite");
+    const history = transaction.objectStore(NOVELAI_HISTORY_STORE);
+    const votes = transaction.objectStore(FEEDBACK_STORE);
+    const ids = await idbRequest(history.getAllKeys());
+    for (const id of ids) votes.delete("vote:" + id);
+    history.clear();
     await idbTransactionDone(transaction);
   } finally {
     db.close();
@@ -3122,7 +3324,7 @@ function formatPromptExpansionLines(expansions = []) {
       const name = String(item?.name || item?.placeholder || "").trim();
       const result = String(item?.result || "").trim();
       const picked = normalizePromptItemList(item?.weightedSelected || item?.selected || "", { preserveTrailingSpace: true }).join(", ");
-      const details = [result, picked && picked !== result ? `抽選：${picked}` : ""].filter(Boolean).join("\n  ");
+      const details = picked || result;
       return [name ? `- ${name}` : "-", details ? `  ${details}` : ""].filter(Boolean).join("\n");
     })
     .filter(Boolean);
@@ -3181,6 +3383,7 @@ function openImageContentDialog(item = {}) {
     showToast(formatImageContent(item));
     return;
   }
+  byId("contentTitle").textContent = "圖片內容";
   el.novelAiContentText.value = formatImageContent(item);
   if (typeof el.novelAiContentDialog.showModal === "function") {
     el.novelAiContentDialog.showModal();
@@ -3227,39 +3430,30 @@ function makeActionButton(text, className, handler) {
 
 function renderMainImage(item = null) {
   releaseMainImageResource();
+  selectedImage = item;
+  novelAiSelectedHistoryId = item?.id || "";
+  updateActiveHistoryItem();
+  byId("previewControls").hidden = !item;
+  byId("imageTools").hidden = !item;
+  feedback.select(item?.id, item ? itemSettings(item).randomPrompt?.expansions : []);
+  const actions = byId("imageActions");
+  actions.replaceChildren();
   if (!item) {
-    novelAiSelectedHistoryId = "";
-    updateActiveHistoryItem();
-    renderEmpty(el.novelAiOutputGrid, "生成後會顯示在這裡。");
+    renderEmpty(el.novelAiOutputGrid, "生成圖片，或從歷史與收藏中選取圖片");
     return;
   }
-  if (item.id) {
-    novelAiSelectedHistoryId = item.id;
-    updateActiveHistoryItem();
-  }
-  el.novelAiOutputGrid.innerHTML = "";
-  const card = document.createElement("article");
-  card.className = "novelai-image-card";
   const preview = document.createElement("div");
   preview.className = "novelai-image-preview";
   const img = document.createElement("img");
-  const imageSource = createItemImageSource(item);
-  novelAiMainImageObjectUrl = imageSource.objectUrl;
-  img.src = imageSource.src;
-  img.alt = itemPrompt(item) || item.fileName || "NovelAI image";
-  img.decoding = "async";
+  const source = createItemImageSource(item);
+  novelAiMainImageObjectUrl = source.objectUrl;
+  img.src = source.src;
+  img.alt = itemPrompt(item) || "NovelAI 圖片";
+  img.title = "點擊放大檢視";
+  img.onclick = () => openImageViewerDialog(item);
   preview.appendChild(img);
-  preview.title = "點擊放大檢視";
-  preview.addEventListener("click", () => openImageViewerDialog(item));
-  const settings = itemSettings(item);
-  const meta = document.createElement("div");
-  meta.className = "novelai-image-meta";
-  meta.innerHTML = `
-    <strong>${truncateText(itemPrompt(item) || item.fileName || "NovelAI Image", 120)}</strong>
-    <span>${[settings.model || "", settings.seed !== undefined ? `Seed ${settings.seed}` : ""].filter(Boolean).join("｜")}</span>
-  `;
-  const actions = document.createElement("div");
-  actions.className = "novelai-image-actions";
+  el.novelAiOutputGrid.replaceChildren(preview);
+  zoomStage(1);
   const favoriteAction = makeActionButton(
     item.isFavorite ? "取消收藏" : "收藏",
     "secondary nai-favorite-action",
@@ -3274,7 +3468,6 @@ function renderMainImage(item = null) {
     }
   );
   actions.append(
-    makeActionButton("放大", "secondary nai-view-action", () => openImageViewerDialog(item)),
     makeActionButton("內容", "secondary nai-content-action", () => openImageContentDialog(item)),
     favoriteAction,
     makeActionButton("還原設定", "nai-restore-action", () => {
@@ -3283,8 +3476,7 @@ function renderMainImage(item = null) {
     }),
     makeActionButton("下載", "secondary", () => openDownloadDialog(item))
   );
-  card.append(preview, meta, actions);
-  el.novelAiOutputGrid.appendChild(card);
+
 }
 
 function updateActiveHistoryItem(options = {}) {
@@ -3299,7 +3491,7 @@ function updateActiveHistoryItem(options = {}) {
     }
   });
   if (scroll && activeCard) {
-    activeCard.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    activeCard.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
   }
 }
 
@@ -3355,7 +3547,7 @@ async function moveHistorySelection(direction = 1) {
 }
 
 function canUseHistoryKeyboard(event = {}) {
-  if (!["ArrowUp", "ArrowDown"].includes(event.key)) {
+  if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key) || event.altKey || event.metaKey || event.ctrlKey) {
     return false;
   }
   if (document.querySelector("dialog[open]")) {
@@ -3373,7 +3565,7 @@ function onHistoryKeyboardNavigation(event) {
     return;
   }
   event.preventDefault();
-  void moveHistorySelection(event.key === "ArrowUp" ? -1 : 1);
+  void moveHistorySelection(["ArrowUp", "ArrowLeft"].includes(event.key) ? -1 : 1);
 }
 
 function renderHistoryList(items = []) {
@@ -3383,7 +3575,7 @@ function renderHistoryList(items = []) {
   if (!novelAiHistoryItems.length) {
     const empty = document.createElement("p");
     empty.className = "nai-empty-inline";
-    empty.textContent = novelAiLibraryView === "favorites" ? "還沒有收藏圖片。" : "還沒有生成歷史。";
+    empty.innerHTML = icon(novelAiLibraryView === "favorites" ? "heart" : "image") + (novelAiLibraryView === "favorites" ? "還沒有收藏圖片" : "生成的圖片會顯示在這裡");
     el.novelAiHistoryGrid.appendChild(empty);
     return;
   }
@@ -3405,6 +3597,7 @@ function renderHistoryList(items = []) {
       novelAiHistoryObjectUrls.push(imageSource.objectUrl);
     }
     image.src = imageSource.src;
+    image.alt = item.fileName || "歷史圖片";
     image.loading = "lazy";
     image.decoding = "async";
     image.fetchPriority = "low";
@@ -3435,6 +3628,7 @@ function renderHistoryList(items = []) {
     el.novelAiHistoryGrid.appendChild(card);
   });
   updateActiveHistoryItem();
+  feedback.markHistory(el.novelAiHistoryGrid);
 }
 
 function renderHistoryPagination() {
@@ -3502,20 +3696,21 @@ async function setNovelAiLibraryView(view = "history") {
   novelAiHistoryPage = 1;
   renderHistoryPagination();
   await renderHistory();
-  el.novelAiHistoryGrid?.scrollTo?.({ top: 0 });
+  el.novelAiHistoryGrid?.scrollTo?.({ top: 0, left: 0 });
 }
 
 async function clearHistoryFromUi() {
   if (novelAiLibraryView !== "history" || !novelAiHistoryTotal) {
     return;
   }
-  const confirmed = window.confirm("確定要清空所有 NovelAI 本地歷史圖片嗎？此操作無法復原。");
+  const confirmed = window.confirm("清空所有歷史圖片？收藏和抽選權重會保留，圖片刪除後無法復原。");
   if (!confirmed) {
     return;
   }
   el.novelAiClearHistoryBtn.disabled = true;
   try {
     await clearHistoryItems();
+    if (!selectedImage?.isFavorite) { novelAiCurrentImages = []; renderMainImage(null); }
     novelAiHistoryPage = 1;
     novelAiHistoryTotal = 0;
     novelAiSelectedHistoryId = "";
@@ -3895,6 +4090,11 @@ function buildNovelAiCompatibleComment(item = {}) {
   const parameters = request.parameters && typeof request.parameters === "object" ? request.parameters : {};
   return {
     prompt: settings.prompt || "",
+    model: settings.model,
+    tag_hint_qt: parameters.tag_hint_qt,
+    tag_hint_uc_preset: parameters.tag_hint_uc_preset,
+    negative_prompt_template: settings.negativePromptTemplate,
+    tag_hint_transparent_background: parameters.tag_hint_transparent_background,
     prompt_template: settings.promptTemplate || "",
     steps: settings.steps,
     height: settings.height,
@@ -4370,6 +4570,8 @@ async function addFilesToCollection(files = [], target = "vibe") {
     enabled: true,
     strength: target === "vibe" ? 0.6 : 1,
     informationExtracted: 1,
+    referenceType: "both",
+    sameOutfit: true,
     fidelity: 1
   })));
   if (target === "vibe") {
@@ -4428,7 +4630,7 @@ async function handleDropChoice(action = "cancel") {
     closeDropChoiceDialog();
     return;
   }
-  if (isNovelAiV5Model(el.novelAiModel?.value) && ["vibe", "precise"].includes(action)) {
+  if (isNovelAiV5Model(el.novelAiModel?.value) && action === "vibe") {
     showToast("NovelAI V5 目前尚未支援這種參考圖。", "error");
     closeDropChoiceDialog();
     return;
@@ -4438,12 +4640,17 @@ async function handleDropChoice(action = "cancel") {
       await addFilesToCollection(files, "vibe");
       showToast(`已加入 ${files.length} 張 Vibe Transfer 圖片`);
     } else if (action === "img2img") {
+      setSidebarOpen(true);
+      byId("img2img").open = true;
+      byId("img2img").scrollIntoView({ block:"start" });
       renderBaseImagePreview(await readImageFileAsDataUrl(files[0], { normalizeForNovelAi: true }));
       renderCostPreview();
       saveSettingsDraft({ includeReferenceImages: true });
       showToast("已設定 Image2Image 圖片");
     } else if (action === "precise") {
+      setSidebarOpen(true);
       await addFilesToCollection(files, "precise");
+      el.novelAiPreciseCard.scrollIntoView({ block:"start" });
       showToast(`已加入 ${files.length} 張 Precise Reference 圖片`);
     } else if (action === "metadata") {
       await importMetadataFromFile(files[0]);
@@ -4458,6 +4665,18 @@ async function handleDropChoice(action = "cancel") {
 }
 
 function handleReferenceListAction(type, event) {
+  if (event.target.matches("[data-reference-kind], [data-same-outfit]")) {
+    if (event.type !== "change") return;
+    const card = event.target.closest(".nai-reference-item");
+    const item = novelAiPreciseImages.find(ref => ref.id === card.dataset.imageId);
+    if (!item) return;
+    item.referenceType = card.querySelector("[data-reference-kind]").value;
+    const outfit = card.querySelector("[data-same-outfit]");
+    outfit.parentElement.hidden = ["style", "outfit"].includes(item.referenceType);
+    item.sameOutfit = outfit.checked;
+    saveSettingsDraft({ includeReferenceImages: true });
+    return;
+  }
   const fieldInput = event.target?.closest?.("[data-reference-field]");
   if (fieldInput) {
     const card = fieldInput.closest(".nai-reference-item");
@@ -4532,20 +4751,19 @@ function getRandomDelayMs(min = 1000, max = 5000) {
 }
 
 function waitForLoopDelay(ms) {
-  return new Promise((resolve) => {
-    novelAiLoopDelayTimer = window.setTimeout(() => {
-      novelAiLoopDelayTimer = null;
+  return new Promise(resolve => {
+    const timer = window.setTimeout(() => finishLoopDelay?.(), Math.max(0, ms));
+    finishLoopDelay = () => {
+      window.clearTimeout(timer);
+      finishLoopDelay = null;
       resolve();
-    }, Math.max(0, ms));
+    };
   });
 }
 
 function stopLoopGenerate() {
   novelAiLoopStopRequested = true;
-  if (novelAiLoopDelayTimer) {
-    window.clearTimeout(novelAiLoopDelayTimer);
-    novelAiLoopDelayTimer = null;
-  }
+  finishLoopDelay?.();
 }
 
 function getValidatedGenerationSettings() {
@@ -4557,6 +4775,8 @@ function getValidatedGenerationSettings() {
     return null;
   }
   if (!settings.prompt) {
+    setSidebarOpen(true);
+    showPromptTab(false);
     showToast("請先填入 Base Prompt。", "error");
     el.novelAiPrompt?.focus();
     return null;
@@ -4577,12 +4797,18 @@ async function runNovelAiGenerationOnce(options = {}) {
     busyMessage = "NovelAI 正在生成圖片...",
     showSuccessToast = true
   } = options;
+  if (!getStoredNovelAiToken()) {
+    byId("tokenDialog").showModal();
+    return { ok:false, skipped:true, count:0 };
+  }
   const settings = getValidatedGenerationSettings();
   if (!settings) {
     return { ok: false, skipped: true, count: 0 };
   }
   try {
-    renderEmpty(el.novelAiOutputGrid, busyMessage);
+    byId("progressLabel").hidden = false;
+    byId("progressLabel").textContent = options.progress || "生成中…";
+    byId("novelAiGenerateBtn").title = busyMessage;
     saveSettingsDraft();
     const payload = await generateNovelAiImages({ settings });
     const createdAt = new Date().toISOString();
@@ -4599,8 +4825,10 @@ async function runNovelAiGenerationOnce(options = {}) {
         request: payload.request || {}
       }
     }));
+    const follow = !novelAiLoopRunning || !selectedImage || !novelAiCurrentImages.length || selectedImage.id === novelAiCurrentImages[0]?.id;
     novelAiCurrentImages = generatedImages;
-    renderMainImage(generatedImages[0] || null);
+    if (follow) renderMainImage(generatedImages[0] || null);
+    if (!novelAiLoopRunning && compactView.matches) setSidebarOpen(false);
     await saveHistoryItems(generatedImages);
     await renderHistory();
     refreshStatus();
@@ -4609,7 +4837,6 @@ async function runNovelAiGenerationOnce(options = {}) {
     }
     return { ok: true, skipped: false, count: generatedImages.length };
   } catch (error) {
-    renderMainImage(novelAiCurrentImages[0] || null);
     showToast(error.message || "NovelAI 生成失敗", "error");
     return { ok: false, skipped: false, count: 0, error };
   }
@@ -4647,6 +4874,7 @@ async function loopGenerateImages() {
       const totalText = infinite ? "∞" : String(requestedCount);
       const result = await runNovelAiGenerationOnce({
         busyMessage: `Loop Generate 第 ${nextIndex}/${totalText} 張，NovelAI 正在生成圖片...`,
+        progress: nextIndex + " / " + totalText,
         showSuccessToast: false
       });
       if (!result.ok) {
@@ -4674,8 +4902,11 @@ async function loopGenerateImages() {
 function bindEvents() {
   const onFormChange = (event) => {
     if (event?.target === el.novelAiCleanExternalImageFile) return;
-    if (event?.target === el.novelAiModel) {
+    if (event.target.dataset.linked) byId(event.target.dataset.linked).value = event.target.value;
+    if (event.target.matches('input[type="file"]')) return;
+    if (event?.target === el.novelAiModel || event?.target === el.effort) {
       syncNovelAiModelCapabilities();
+      renderAllReferences();
     } else if (event?.target === el.novelAiSizePreset) {
       applySizePreset(event.target.value);
     } else if (event?.target === el.novelAiWidth || event?.target === el.novelAiHeight) {
@@ -4720,7 +4951,7 @@ function bindEvents() {
     }
     novelAiHistoryPage -= 1;
     await renderHistory();
-    el.novelAiHistoryGrid?.scrollTo?.({ top: 0 });
+    el.novelAiHistoryGrid?.scrollTo?.({ top: 0, left: 0 });
   });
   el.novelAiHistoryNextBtn?.addEventListener("click", async () => {
     const totalPages = Math.max(1, Math.ceil(novelAiHistoryTotal / NOVELAI_HISTORY_PAGE_SIZE));
@@ -4729,7 +4960,7 @@ function bindEvents() {
     }
     novelAiHistoryPage += 1;
     await renderHistory();
-    el.novelAiHistoryGrid?.scrollTo?.({ top: 0 });
+    el.novelAiHistoryGrid?.scrollTo?.({ top: 0, left: 0 });
   });
   window.addEventListener("pagehide", () => {
     releaseHistoryImageResources();
@@ -4827,6 +5058,10 @@ function bindEvents() {
     const current = collectRandomPromptSnippets();
     current.push(createRandomPromptSnippet(current.length));
     renderRandomPromptSnippets(current);
+    const card = el.novelAiRandomPromptList.lastElementChild;
+    card.querySelector(".rule-options").hidden = false;
+    card.querySelector('[data-random-prompt-field="name"]').select();
+    syncPoolCounts(collectRandomPromptSnippets());
     saveSettingsDraft();
   });
   el.novelAiRandomPromptList.addEventListener("click", (event) => {
@@ -4842,7 +5077,21 @@ function bindEvents() {
       return;
     }
     const action = button.dataset.randomPromptAction;
+    if (action === "import") return card.querySelector("[data-pool-file]").click();
+    if (action === "edit") {
+      const options = card.querySelector(".rule-options");
+      options.hidden = !options.hidden;
+      return;
+    }
+    if (action === "try") {
+      const trial = expandRandomPromptSnippet(current[index], "", Number(el.preferLiked.value) / 100);
+      const output = card.querySelector("output");
+      output.hidden = false;
+      output.textContent = "試抽 " + trial.selected.length + " 項 · " + (trial.selected.join(", ") || "未抽取項目");
+      return;
+    }
     if (action === "remove") {
+      if (!confirm("刪除此抽選片段？已儲存的偏好分會保留。")) return;
       current.splice(index, 1);
       renderRandomPromptSnippets(current);
     } else if (action === "insert") {
@@ -4862,8 +5111,7 @@ function bindEvents() {
     event.preventDefault();
     target.setRangeText(text, target.selectionStart, target.selectionEnd, "end");
     normalizeArtistExtractionEditor(card);
-    novelAiRandomPromptSnippets = collectRandomPromptSnippets();
-    saveSettingsDraft();
+    target.dispatchEvent(new Event("change", { bubbles:true }));
   });
   el.novelAiRandomPromptList.addEventListener("input", (event) => {
     const target = event?.target?.closest?.("[data-random-prompt-field]");
@@ -4884,14 +5132,18 @@ function bindEvents() {
     if (["weightMin", "weightMax", "weightBias"].includes(target?.dataset.randomPromptField)) {
       syncRandomPromptWeightBiasControl(target.closest(".nai-random-prompt-card"));
     }
-    novelAiRandomPromptSnippets = collectRandomPromptSnippets();
-    saveSettingsDraft();
+    if (target) {
+      const card = target.closest(".nai-random-prompt-card");
+      parsedCards.delete(card);
+      card.querySelector("output").hidden = true;
+    }
   });
   el.novelAiRandomPromptList.addEventListener("compositionend", (event) => {
     const target = event.target?.closest?.('[data-random-prompt-field="randomText"]');
     if (target) {
       normalizeArtistExtractionEditor(target.closest(".nai-random-prompt-card"), { editing: true });
-      novelAiRandomPromptSnippets = collectRandomPromptSnippets();
+      parsedCards.delete(target.closest(".nai-random-prompt-card"));
+      syncPoolCounts(collectRandomPromptSnippets());
       saveSettingsDraft();
     }
   });
@@ -4906,8 +5158,9 @@ function bindEvents() {
     if (["squareEnabled", "curlyEnabled", "weightEnabled", "weightMin", "weightMax", "weightBias"].includes(target.dataset.randomPromptField)) {
       syncRandomPromptWeightControls(target.closest(".nai-random-prompt-card"));
     }
-    novelAiRandomPromptSnippets = collectRandomPromptSnippets();
-    saveSettingsDraft();
+    const card = target.closest(".nai-random-prompt-card");
+    parsedCards.delete(card);
+    card.querySelector("output").hidden = true;
   });
   el.novelAiCharacterList.addEventListener("click", (event) => {
     const button = event.target?.closest?.("[data-novelai-character-action]");
@@ -4934,6 +5187,8 @@ function bindEvents() {
       const { x, y } = xyFromPositionCell(Number(button.dataset.row), Number(button.dataset.col));
       card.querySelector('[data-novelai-character-field="x"]').value = x;
       card.querySelector('[data-novelai-character-field="y"]').value = y;
+      card.querySelector(".position-pad").style.setProperty("--x", (100 * x) + "%");
+      card.querySelector(".position-pad").style.setProperty("--y", (100 * y) + "%");
       card.querySelector(".nai-position-button").textContent = `位置：${positionLabel(x, y)}`;
       card.querySelectorAll(".nai-position-grid button").forEach((item) => {
         const active = item === button;
@@ -5043,10 +5298,248 @@ function bindEvents() {
   });
 }
 
+let selectedImage = null;
+let stageZoom = 1;
+let bundledArtists = [];
+
+function icon(name) {
+  return '<svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#' + name + '"/></svg>';
+}
+
+function showPromptTab(negative) {
+  byId("negativePanel").hidden = !negative;
+  byId("positivePanel").hidden = negative;
+  byId("negativeTab").setAttribute("aria-pressed", String(negative));
+  byId("positiveTab").setAttribute("aria-pressed", String(!negative));
+}
+
+function syncPoolCounts(snippets) {
+  const cards = el.novelAiRandomPromptList.querySelectorAll(".nai-random-prompt-card");
+  let total = 0;
+  cards.forEach((card, index) => {
+    const rule = snippets[index];
+    if (!rule) return;
+    const size = isArtistExtractionSnippet(rule.name) ? rule.randomItems.length : new Set(rule.randomItems.map(item => item.trim())).size;
+    const count = card.querySelector("[data-pool-count]");
+    total += size;
+    count.textContent = size.toLocaleString() + " 項";
+    const low = Math.min(size, rule.min), high = Math.min(size, rule.max);
+    count.title = "每次抽 " + (low === high ? low : low + " 至 " + high) + " 項";
+    const inserted = el.novelAiPrompt.value.includes(promptSnippetPlaceholder(rule.name)) ||
+      el.novelAiPrompt.value.includes("{{" + rule.name + "}}");
+    const insert = card.querySelector('[data-random-prompt-action="insert"]');
+    insert.title = inserted ? "已插入，點選可再插入一次" : "點選插入 Base Prompt";
+    card.querySelector("[data-pool-state]").textContent = inserted ? "已套用" : "點名稱插入";
+  });
+  byId("randomCount").textContent = total.toLocaleString() + " 項";
+  if (syncPoolCounts.last?.length === snippets.length && snippets.every((s, i) => s === syncPoolCounts.last[i]) &&
+      syncPoolCounts.bundle === bundledArtists) return;
+  syncPoolCounts.last = snippets;
+  syncPoolCounts.bundle = bundledArtists;
+  const artists = new Set(snippets.filter(s => isArtistExtractionSnippet(s.name)).flatMap(s => s.randomItems));
+  const missing = bundledArtists.filter(artist => !artists.has(artist)).length;
+  byId("bundleArtists").hidden = !missing;
+  byId("bundleArtists").textContent = "合併內建畫師清單（新增 " + missing + " 位）";
+}
+
+function zoomStage(value) {
+  stageZoom = Math.min(4, Math.max(0.5, value));
+  byId("zoomLevel").textContent = Math.round(stageZoom * 100) + "%";
+  const canvas = el.novelAiOutputGrid;
+  const preview = canvas.querySelector(".novelai-image-preview");
+  if (preview) {
+    preview.style.width = preview.style.height = stageZoom * 100 + "%";
+    canvas.scrollLeft = (canvas.scrollWidth - canvas.clientWidth) / 2;
+    canvas.scrollTop = (canvas.scrollHeight - canvas.clientHeight) / 2;
+  }
+}
+
+let compactView;
+function setSidebarOpen(open) {
+  const sidebar = byId("studioSidebar");
+  const toggle = byId("sidebarToggle");
+  const overlay = open && compactView.matches;
+  const returnFocus = !open && sidebar.contains(document.activeElement);
+  el.novelAiForm.classList.toggle("collapsed", !open);
+  sidebar.inert = !open;
+  el.novelAiForm.querySelector(".stage").inert = overlay;
+  byId("sidebarBackdrop").hidden = !overlay;
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.title = (open ? "收合" : "展開") + "提示詞與生成設定";
+  toggle.querySelector("span").textContent = open ? "收合" : "提示詞與設定";
+  toggle.setAttribute("aria-label", toggle.title);
+  if (returnFocus) toggle.focus({ preventScroll: true });
+}
+
+function resetGenerationParameters() {
+  const v5 = isNovelAiV5Model(activeModel());
+  if (!el.novelAiSteps.disabled) el.novelAiSteps.value = v5 ? 23 : 28;
+  if (!el.novelAiSampler.disabled) el.novelAiSampler.value = "k_euler_ancestral";
+  if (!el.novelAiCfgRescale.disabled) el.novelAiCfgRescale.value = 0;
+  el.novelAiScale.value = v5 ? 7 : 6;
+  el.novelAiSeed.value = "";
+  el.novelAiSeed.dispatchEvent(new Event("change", { bubbles:true }));
+}
+
+function bindSidebar() {
+  compactView = window.matchMedia("(max-width: 860px)");
+  const sidebar = byId("studioSidebar");
+  const toggle = byId("sidebarToggle");
+  const reset = () => setSidebarOpen(!compactView.matches);
+  reset();
+  compactView.addEventListener("change", reset);
+  const drawer = byId("generationSettings");
+  const advanced = byId("advancedSettings");
+  byId("resetParameters").onclick = resetGenerationParameters;
+  drawer.addEventListener("toggle", () => {
+    if (!drawer.open) advanced.open = false;
+    else if (!sidebar.inert) drawer.scrollIntoView({ block:"nearest" });
+  });
+  advanced.addEventListener("toggle", event => {
+    if (event.target.open && !sidebar.inert) event.target.scrollIntoView({ block:"nearest" });
+  });
+  toggle.onclick = () => {
+    setSidebarOpen(sidebar.inert);
+    if (compactView.matches && !sidebar.inert) byId("closeSidebar").focus({ preventScroll:true });
+  };
+  byId("closeSidebar").onclick = byId("sidebarBackdrop").onclick = () => {
+    setSidebarOpen(false);
+    toggle.focus({ preventScroll:true });
+  };
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.defaultPrevented || sidebar.inert || document.querySelector("dialog[open]")) return;
+    if (event.target.matches("select") && (!CSS.supports("selector(:open)") || event.target.matches(":open"))) return;
+    if (CSS.supports("selector(:open)") && sidebar.querySelector("select:open")) return;
+    if (drawer.open) {
+      const current = advanced.open ? advanced : drawer;
+      current.open = false;
+      current.querySelector("summary").focus({ preventScroll:true });
+      return;
+    }
+    setSidebarOpen(false);
+  });
+  byId("quickGenerate").onclick = () => {
+    if (novelAiLoopRunning) stopLoopGenerate();
+    else el.novelAiForm.requestSubmit(el.novelAiGenerateBtn);
+  };
+  // Make browser validation messages visible even inside a closed drawer or details element.
+  el.novelAiForm.addEventListener("invalid", event => {
+    setSidebarOpen(true);
+    for (let node = event.target.parentElement; node && node !== sidebar; node = node.parentElement) {
+      if (node.tagName === "DETAILS") node.open = true;
+    }
+  }, true);
+}
+
+function bindStudio() {
+  feedback.bind();
+  for (const id of ["weightsDialog", "tokenDialog", "toolsDialog"]) bindDialogBackdropClose(byId(id));
+  document.querySelectorAll("[data-open]").forEach(button => {
+    button.onclick = () => button.dataset.open === "weightsDialog" ? feedback.open() : byId(button.dataset.open).showModal();
+  });
+  document.querySelectorAll("[data-close]").forEach(button => {
+    button.onclick = () => button.closest("dialog").close();
+  });
+  bindSidebar();
+  document.querySelectorAll("[data-effort]").forEach(button => {
+    button.onclick = () => {
+      el.effort.value = button.dataset.effort;
+      el.effort.dispatchEvent(new Event("change", { bubbles:true }));
+    };
+  });
+  document.querySelectorAll("[data-size]").forEach(button => {
+    button.onclick = () => {
+      el.novelAiSizePreset.value = button.dataset.size;
+      el.novelAiSizePreset.dispatchEvent(new Event("change", { bubbles:true }));
+    };
+  });
+  byId("swapSize").onclick = () => {
+    const w = el.novelAiWidth, h = el.novelAiHeight;
+    [w.value, h.value] = [h.value, w.value];
+    w.dispatchEvent(new Event("change", { bubbles:true }));
+  };
+  byId("randomSeed").onclick = () => {
+    el.novelAiSeed.value = "";
+    el.novelAiSeed.dispatchEvent(new Event("change", { bubbles:true }));
+  };
+  byId("positiveTab").onclick = () => showPromptTab(false);
+  byId("negativeTab").onclick = () => showPromptTab(true);
+  byId("zoomOut").onclick = () => zoomStage(stageZoom - 0.25);
+  byId("zoomIn").onclick = () => zoomStage(stageZoom + 0.25);
+  byId("zoomLevel").onclick = () => zoomStage(1);
+  byId("fullPreview").onclick = () => {
+    if (selectedImage) openImageViewerDialog(selectedImage);
+  };
+  byId("previewPrompt").onclick = () => {
+    try {
+      const settings = getGenerationSettings();
+      if (!settings.prompt) throw new Error("請先輸入提示詞。");
+      const preview = normalizeNovelAiGenerationRequest(settings);
+      byId("contentTitle").textContent = "提示詞試抽 · 生成時會重新抽選";
+      el.novelAiContentText.value = [
+        preview.settings.prompt,
+        ...formatPromptExpansionLines(settings.randomPrompt.expansions),
+        preview.settings.negativePrompt && "【Undesired Content】\n" + preview.settings.negativePrompt
+      ].filter(Boolean).join("\n\n");
+      el.novelAiContentDialog.showModal();
+    } catch (error) { showToast(error.message, "error"); }
+  };
+  byId("jumpReference").onclick = () => {
+    byId("generationSettings").open = false;
+    el.novelAiPreciseCard.scrollIntoView({ block:"start", behavior:"smooth" });
+    byId("addPrecise").focus({ preventScroll:true });
+  };
+  byId("addPrecise").onclick = () => byId("preciseFiles").click();
+  byId("preciseFiles").onchange = async event => {
+    const field = event.target;
+    const files = Array.from(field.files);
+    field.value = "";
+    try { if (files.length) await addFilesToCollection(files, "precise"); }
+    catch (error) { showToast(error.message, "error"); }
+  };
+  el.novelAiRandomPromptList.addEventListener("change", async event => {
+    if (!event.target.matches("[data-pool-file]")) return;
+    const input = event.target;
+    const file = input.files[0];
+    if (!file) return;
+    const card = input.closest(".nai-random-prompt-card");
+    const field = card.querySelector("textarea");
+    try {
+      const text = await file.text();
+      field.value = [field.value, text].filter(Boolean).join("\n");
+      normalizeArtistExtractionEditor(card);
+      field.dispatchEvent(new Event("change", { bubbles:true }));
+      showToast("已加入清單，共 " + card.querySelector("[data-pool-count]").textContent);
+    } catch (error) { showToast(error.message, "error"); }
+    input.value = "";
+  });
+  byId("bundleArtists").onclick = () => {
+    const rules = collectRandomPromptSnippets();
+    let rule = rules.find(r => isArtistExtractionSnippet(r.name));
+    if (!rule) {
+      rule = { ...createRandomPromptSnippet(rules.length), name:"畫師抽取" };
+      rules.push(rule);
+    }
+    rule.randomItems = normalizeArtistExtractionItems([...rule.randomItems, ...bundledArtists]);
+    renderRandomPromptSnippets(rules);
+    renderCostPreview();
+    saveSettingsDraft();
+    showToast("已合併畫師並移除重複項目");
+  };
+  fetch("./defaults/booru-artists-all.txt").then(response => {
+    if (!response.ok) throw new Error("無法讀取內建畫師清單");
+    return response.text();
+  }).then(text => {
+    bundledArtists = normalizeArtistExtractionItems([text]);
+    syncPoolCounts(collectRandomPromptSnippets());
+  }).catch(error => console.warn(error));
+}
+
 async function boot() {
   fillSelect(el.novelAiModel, NOVELAI_MODEL_OPTIONS, "nai-diffusion-4-5-full");
   fillSelect(el.novelAiSampler, NOVELAI_SAMPLER_OPTIONS, "k_euler_ancestral");
   fillSelect(el.novelAiNoiseSchedule, NOVELAI_NOISE_SCHEDULE_OPTIONS, "karras");
+  try { await feedback.reload(); } catch { showToast("本機評分暫時無法讀取。", "error"); }
   const draftSettings = loadSettingsDraft();
   const hasDraft = hasSettingsDraft(draftSettings);
   let referenceDraft = null;
@@ -5076,7 +5569,8 @@ async function boot() {
       ? draftSettings
       : defaultSettings;
   if (hasDraft) {
-    novelAiRandomPromptSnippets = loadRandomPromptSnippets();
+    novelAiRandomPromptSnippets = draftSettings.randomPromptSnippets?.length
+      ? normalizeRandomPromptSnippets(draftSettings.randomPromptSnippets) : loadRandomPromptSnippets();
     novelAiFixedPromptSnippets = loadFixedPromptSnippets(novelAiRandomPromptSnippets);
   } else {
     const normalizedDefaults = normalizeSettings(defaultSettings);
@@ -5091,10 +5585,9 @@ async function boot() {
     replaceFixedPromptSnippets: !hasDraft,
     replaceRandomPromptSnippets: !hasDraft
   });
-  renderFixedPromptSnippets(novelAiFixedPromptSnippets);
-  renderRandomPromptSnippets(novelAiRandomPromptSnippets);
   renderMainImage(null);
   bindEvents();
+  bindStudio();
   initializeTokenForm();
   await renderHistory();
 }
