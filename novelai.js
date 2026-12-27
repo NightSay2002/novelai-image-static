@@ -1,6 +1,7 @@
 import { weightedSample } from "./prompt-feedback.js?v=1";
 import { createFeedback, FEEDBACK_STORE } from "./feedback-ui.js?v=1";
-import { V5_FULL, V5_MEDIUM, v5Negative, v5UC, v5Quality, v5Prompt, v5References, prepareV5Reference } from "./nai-v5.js?v=2";
+import { V5_FULL, V5_MEDIUM, v5Negative, v5UC, v5Quality, v5Prompt, v5References, prepareV5Reference } from "./nai-v5.js?v=3";
+import { runGenerationLoop } from "./generation-loop.js?v=1";
 import { gunzipSync, unzipSync } from "./vendor/fflate.module.js";
 
 const byId = id => document.getElementById(id);
@@ -112,9 +113,8 @@ let novelAiDragDepth = 0;
 let novelAiFixedPromptSnippets = [];
 let novelAiRandomPromptSnippets = [];
 let novelAiVibeEncodeCache = new Map();
-let novelAiLoopRunning = false;
-let novelAiLoopStopRequested = false;
-let finishLoopDelay = null;
+let activeGenerationLoop = null;
+let historyRefreshPending = false;
 let novelAiImageViewerState = {
   scale: 1,
   x: 0,
@@ -480,6 +480,15 @@ function showToast(message, type = "ok") {
   el.toast.textContent = message;
   el.toast.className = `toast show${type === "error" ? " error" : ""}`;
   clearTimeout(showToast.timer);
+  // Keep the latest completion or error readable when the user comes back.
+  if (document.hidden) {
+    document.addEventListener("visibilitychange", scheduleToastDismissal, { once: true });
+  } else {
+    scheduleToastDismissal();
+  }
+}
+
+function scheduleToastDismissal() {
   showToast.timer = setTimeout(() => {
     el.toast.className = "toast";
   }, 2600);
@@ -1052,7 +1061,11 @@ async function generateNovelAiImages(body = {}) {
   if (apiPayload.parameters.director_reference_images) {
     const sources = body.settings.preciseReference.images.filter(image => image.enabled);
     const prepared = [];
-    for (const source of sources) prepared.push(await prepareV5Reference(ensureImageDataUrl(source.image)));
+    for (const source of sources) {
+      // Draw on load without waiting for a visible frame to decode the reference.
+      const image = await loadImageFromDataUrl(ensureImageDataUrl(source.image));
+      prepared.push(prepareV5Reference(image));
+    }
     apiPayload.parameters.director_reference_images = prepared;
   }
   await encodeNovelAiV4Vibes(apiPayload);
@@ -2912,7 +2925,7 @@ function updateStudioSummary(settings = getFormSettings()) {
   byId("likedPercent").textContent = settings.preferLiked + "%";
   syncPoolCounts(settings.randomPromptSnippets);
   el.novelAiStageSize.textContent = `${settings.width} × ${settings.height}`;
-  if (!el.novelAiGenerateBtn.disabled && !novelAiLoopRunning) {
+  if (!el.novelAiGenerateBtn.disabled && !activeGenerationLoop) {
     renderGenerationControls("idle");
   }
 }
@@ -3211,7 +3224,8 @@ async function createHistoryThumbnailBlob(imageBlob) {
       return null;
     }
     context.drawImage(bitmap, 0, 0, width, height);
-    return await canvasToBlob(canvas);
+    // This canvas is at most 192 px. Don't gate the history write on an idle toBlob callback.
+    return dataUrlToBlob(canvas.toDataURL("image/webp", 0.82));
   } catch {
     return null;
   } finally {
@@ -4746,26 +4760,6 @@ function handleReferenceListAction(type, event) {
   saveSettingsDraft({ includeReferenceImages: true });
 }
 
-function getRandomDelayMs(min = 1000, max = 5000) {
-  return randomIntInclusive(min, max);
-}
-
-function waitForLoopDelay(ms) {
-  return new Promise(resolve => {
-    const timer = window.setTimeout(() => finishLoopDelay?.(), Math.max(0, ms));
-    finishLoopDelay = () => {
-      window.clearTimeout(timer);
-      finishLoopDelay = null;
-      resolve();
-    };
-  });
-}
-
-function stopLoopGenerate() {
-  novelAiLoopStopRequested = true;
-  finishLoopDelay?.();
-}
-
 function getValidatedGenerationSettings() {
   let settings;
   try {
@@ -4825,12 +4819,13 @@ async function runNovelAiGenerationOnce(options = {}) {
         request: payload.request || {}
       }
     }));
-    const follow = !novelAiLoopRunning || !selectedImage || !novelAiCurrentImages.length || selectedImage.id === novelAiCurrentImages[0]?.id;
+    const follow = !activeGenerationLoop || !selectedImage || !novelAiCurrentImages.length || selectedImage.id === novelAiCurrentImages[0]?.id;
     novelAiCurrentImages = generatedImages;
     if (follow) renderMainImage(generatedImages[0] || null);
-    if (!novelAiLoopRunning && compactView.matches) setSidebarOpen(false);
+    if (!activeGenerationLoop && compactView.matches) setSidebarOpen(false);
     await saveHistoryItems(generatedImages);
-    await renderHistory();
+    historyRefreshPending = document.hidden;
+    if (!historyRefreshPending) await renderHistory();
     refreshStatus();
     if (showSuccessToast) {
       showToast(`已生成 ${generatedImages.length} 張圖片`);
@@ -4843,7 +4838,7 @@ async function runNovelAiGenerationOnce(options = {}) {
 }
 
 async function generateImages() {
-  if (novelAiLoopRunning) {
+  if (activeGenerationLoop) {
     return;
   }
   renderGenerationControls("single");
@@ -4856,46 +4851,36 @@ async function generateImages() {
 }
 
 async function loopGenerateImages() {
-  if (novelAiLoopRunning) {
-    stopLoopGenerate();
+  if (activeGenerationLoop) {
+    activeGenerationLoop.abort();
     showToast("Loop Generate 會在目前這張完成後停止。");
     return;
   }
   const requestedCount = numberValue(el.novelAiLoopCount, 1, { integer: true, min: 0, max: 9999 });
   const infinite = requestedCount === 0;
-  let completed = 0;
-  novelAiLoopRunning = true;
-  novelAiLoopStopRequested = false;
+  const totalText = infinite ? "∞" : String(requestedCount);
+  activeGenerationLoop = new AbortController();
+  const { signal } = activeGenerationLoop;
   renderGenerationControls("loop");
   showToast(infinite ? "Loop Generate 已開始：會一直生成到停止。" : `Loop Generate 已開始：共 ${requestedCount} 張。`);
   try {
-    while (!novelAiLoopStopRequested && (infinite || completed < requestedCount)) {
-      const nextIndex = completed + 1;
-      const totalText = infinite ? "∞" : String(requestedCount);
-      const result = await runNovelAiGenerationOnce({
+    const { completed, failed } = await runGenerationLoop({
+      count: requestedCount,
+      signal,
+      nextDelay: () => randomIntInclusive(1000, 5000),
+      generate: nextIndex => runNovelAiGenerationOnce({
         busyMessage: `Loop Generate 第 ${nextIndex}/${totalText} 張，NovelAI 正在生成圖片...`,
         progress: nextIndex + " / " + totalText,
         showSuccessToast: false
-      });
-      if (!result.ok) {
-        break;
-      }
-      completed += 1;
-      if (novelAiLoopStopRequested || (!infinite && completed >= requestedCount)) {
-        break;
-      }
-      await waitForLoopDelay(getRandomDelayMs(1000, 5000));
+      })
+    });
+    if (!failed && completed > 0) {
+      showToast(signal.aborted ? `Loop Generate 已停止，已完成 ${completed} 張。` : `Loop Generate 已完成 ${completed} 張。`);
     }
   } finally {
-    const stopped = novelAiLoopStopRequested;
-    stopLoopGenerate();
-    novelAiLoopRunning = false;
-    novelAiLoopStopRequested = false;
+    activeGenerationLoop = null;
     renderGenerationControls("idle");
     renderCostPreview();
-    if (completed > 0) {
-      showToast(stopped ? `Loop Generate 已停止，已完成 ${completed} 張。` : `Loop Generate 已完成 ${completed} 張。`);
-    }
   }
 }
 
@@ -4961,6 +4946,12 @@ function bindEvents() {
     novelAiHistoryPage += 1;
     await renderHistory();
     el.novelAiHistoryGrid?.scrollTo?.({ top: 0, left: 0 });
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && historyRefreshPending) {
+      historyRefreshPending = false;
+      void renderHistory();
+    }
   });
   window.addEventListener("pagehide", () => {
     releaseHistoryImageResources();
@@ -5419,7 +5410,7 @@ function bindSidebar() {
     setSidebarOpen(false);
   });
   byId("quickGenerate").onclick = () => {
-    if (novelAiLoopRunning) stopLoopGenerate();
+    if (activeGenerationLoop) activeGenerationLoop.abort();
     else el.novelAiForm.requestSubmit(el.novelAiGenerateBtn);
   };
   // Make browser validation messages visible even inside a closed drawer or details element.

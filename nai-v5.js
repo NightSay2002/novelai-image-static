@@ -112,10 +112,7 @@ export function referenceSize(w, h) {
   return { width, height };
 }
 
-export async function prepareV5Reference(dataUrl) {
-  const image = new Image();
-  image.src = dataUrl;
-  await image.decode();
+export function prepareV5Reference(image) {
   const { naturalWidth: w, naturalHeight: h } = image;
   const { width, height } = referenceSize(w, h);
   const canvas = Object.assign(document.createElement("canvas"), { width, height });
